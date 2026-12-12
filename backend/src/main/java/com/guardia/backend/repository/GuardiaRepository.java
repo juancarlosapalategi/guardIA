@@ -1,0 +1,29 @@
+package com.guardia.backend.repository;
+
+import com.guardia.backend.entity.Guardia;
+import org.springframework.data.jpa.repository.JpaRepository;
+import java.time.LocalDate;
+import java.util.List;
+
+public interface GuardiaRepository extends JpaRepository<Guardia, Long> {
+
+    List<Guardia> findByProfesorId(Long profesorId);
+
+    List<Guardia> findByCoberturaId(Long coberturaId);
+
+    List<Guardia> findByEstado(String estado);
+
+    List<Guardia> findByCoberturaAusenciaFecha(LocalDate fecha);
+
+    List<Guardia> findByProfesorIdAndCoberturaAusenciaFecha(
+            Long profesorId, LocalDate fecha);
+
+    List<Guardia> findByProfesorIdAndEstado(
+            Long profesorId, String estado);
+
+    List<Guardia> findByCoberturaIdAndEstado(
+            Long coberturaId, String estado);
+
+    boolean existsByCoberturaIdAndEstado(
+            Long coberturaId, String estado);
+}

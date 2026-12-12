@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>Iniciar sesión - guardIA</title>
+
+    <link rel="stylesheet" th:href="@{/css/estilos.css}">
+</head>
+
+<body>
+
+<main class="login-contenedor">
+
+    <h1>guardIA</h1>
+
+    <p>Gestión de guardias y ausencias</p>
+
+    <div th:if="${param.error}" class="mensaje-error">
+        El correo o la contraseña no son correctos.
+    </div>
+
+    <div th:if="${param.logout}" class="mensaje-correcto">
+        Has cerrado sesión correctamente.
+    </div>
+
+    <form th:action="@{/login}" method="post">
+
+        <label for="email">Correo electrónico</label>
+
+        <input type="email"
+               id="email"
+               name="email"
+               required>
+
+        <label for="password">Contraseña</label>
+
+        <input type="password"
+               id="password"
+               name="password"
+               required>
+
+        <button type="submit">
+            Iniciar sesión
+        </button>
+
+    </form>
+
+</main>
+
+</body>
+</html>

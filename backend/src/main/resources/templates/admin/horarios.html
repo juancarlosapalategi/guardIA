@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Horarios - guardIA</title>
+    <link rel="stylesheet" th:href="@{/css/estilos.css}">
+    <script th:src="@{/js/funciones.js}" defer></script>
+</head>
+
+<body>
+
+<div class="aplicacion">
+
+    <aside th:replace="~{fragments/menu :: menu(rol='ADMIN')}"></aside>
+
+    <main class="contenido">
+
+        <header th:replace="~{fragments/cabecera :: cabecera('Horarios')}"></header>
+
+        <div th:if="${mensaje}" class="mensaje-correcto"
+             th:text="${mensaje}"></div>
+
+        <div th:if="${error}" class="mensaje-error"
+             th:text="${error}"></div>
+
+        <div class="panel">
+
+            <div class="barra-acciones">
+
+                <h3>Horarios semanales</h3>
+
+                <a th:href="@{/admin/horarios/nuevo}" class="boton">
+                    Nuevo horario
+                </a>
+
+            </div>
+
+            <form th:action="@{/admin/horarios}" method="get" class="filtros">
+
+                <div>
+
+                    <label for="profesorId">Profesor</label>
+
+                    <select id="profesorId" name="profesorId">
+
+                        <option value="">Todos los profesores</option>
+
+                        <option th:each="profesor : ${profesores}"
+                                th:value="${profesor.id}"
+                                th:text="${profesor.usuario.nombre + ' ' + profesor.usuario.apellidos}"
+                                th:selected="${profesorId == profesor.id}">
+                        </option>
+
+                    </select>
+
+                </div>
+
+                <button type="submit">Filtrar</button>
+
+                <a th:href="@{/admin/horarios}"
+                   class="boton boton-secundario">
+                    Limpiar
+                </a>
+
+            </form>
+
+            <div class="tabla-contenedor">
+
+                <table>
+
+                    <thead>
+                    <tr>
+                        <th>Profesor</th>
+                        <th>Día</th>
+                        <th>Inicio</th>
+                        <th>Fin</th>
+                        <th>Grupo</th>
+                        <th>Materia</th>
+                        <th>Acciones</th>
+                    </tr>
+                    </thead>
+
+                    <tbody>
+
+                    <tr th:each="horario : ${horarios}">
+
+                        <td th:text="${horario.profesor.usuario.nombre + ' ' + horario.profesor.usuario.apellidos}"></td>
+
+                        <td th:switch="${horario.diaSemana}">
+                            <span th:case="1">Lunes</span>
+                            <span th:case="2">Martes</span>
+                            <span th:case="3">Miércoles</span>
+                            <span th:case="4">Jueves</span>
+                            <span th:case="5">Viernes</span>
+                        </td>
+
+                        <td th:text="${#temporals.format(horario.horaInicio, 'HH:mm')}"></td>
+
+                        <td th:text="${#temporals.format(horario.horaFin, 'HH:mm')}"></td>
+
+                        <td th:text="${horario.grupo.nombre}"></td>
+
+                        <td th:text="${horario.materia}"></td>
+
+                        <td>
+
+                            <div class="acciones">
+
+                                <a class="boton boton-secundario boton-pequeno"
+                                   th:href="@{/admin/horarios/editar/{id}(id=${horario.id})}">
+                                    Editar
+                                </a>
+
+                                <form th:action="@{/admin/horarios/eliminar/{id}(id=${horario.id})}"
+                                      method="post"
+                                      onsubmit="return confirmarAccion('¿Eliminar este horario?')">
+
+                                    <button class="boton-rojo boton-pequeno">
+                                        Eliminar
+                                    </button>
+
+                                </form>
+
+                            </div>
+
+                        </td>
+
+                    </tr>
+
+                    <tr th:if="${#lists.isEmpty(horarios)}">
+                        <td colspan="7" class="sin-datos">
+                            No hay horarios registrados.
+                        </td>
+                    </tr>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </div>
+
+    </main>
+
+</div>
+
+</body>
+</html>

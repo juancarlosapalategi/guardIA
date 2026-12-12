@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>Administración - guardIA</title>
+
+    <link rel="stylesheet" th:href="@{/css/estilos.css}">
+</head>
+
+<body>
+
+<div class="aplicacion">
+
+    <aside th:replace="~{fragments/menu :: menu(rol='ADMIN')}">
+    </aside>
+
+    <main class="contenido">
+
+        <header th:replace="~{fragments/cabecera :: cabecera('Inicio')}">
+        </header>
+
+        <div class="panel">
+
+            <h2>Bienvenido a guardIA</h2>
+
+            <p>
+                Desde este panel puedes gestionar las ausencias,
+                los horarios y las guardias del centro.
+            </p>
+
+        </div>
+
+        <div class="tarjetas">
+
+            <a th:href="@{/admin/guardias}"
+               class="tarjeta tarjeta-azul">
+
+                <h3>Guardias</h3>
+
+                <p>
+                    Consulta las coberturas pendientes y asigna
+                    las guardias del día.
+                </p>
+
+            </a>
+
+            <a th:href="@{/admin/ausencias}"
+               class="tarjeta tarjeta-amarilla">
+
+                <h3>Ausencias</h3>
+
+                <p>
+                    Registra, acepta o rechaza las ausencias
+                    del profesorado.
+                </p>
+
+            </a>
+
+            <a th:href="@{/admin/profesores}"
+               class="tarjeta tarjeta-verde">
+
+                <h3>Profesores</h3>
+
+                <p>
+                    Gestiona los datos y las cuentas del profesorado.
+                </p>
+
+            </a>
+
+            <a th:href="@{/admin/horarios}"
+               class="tarjeta tarjeta-azul">
+
+                <h3>Horarios</h3>
+
+                <p>
+                    Configura los horarios semanales de los profesores.
+                </p>
+
+            </a>
+
+            <a th:href="@{/admin/disponibilidades}"
+               class="tarjeta tarjeta-verde">
+
+                <h3>Disponibilidades</h3>
+
+                <p>
+                    Define las franjas disponibles para realizar guardias.
+                </p>
+
+            </a>
+
+            <a th:href="@{/admin/grupos}"
+               class="tarjeta tarjeta-amarilla">
+
+                <h3>Grupos</h3>
+
+                <p>
+                    Gestiona los grupos y las etapas del centro.
+                </p>
+
+            </a>
+
+        </div>
+
+    </main>
+
+</div>
+
+</body>
+</html>

@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Horario - guardIA</title>
+    <link rel="stylesheet" th:href="@{/css/estilos.css}">
+</head>
+
+<body>
+
+<div class="aplicacion">
+
+    <aside th:replace="~{fragments/menu :: menu(rol='ADMIN')}"></aside>
+
+    <main class="contenido">
+
+        <header th:replace="~{fragments/cabecera :: cabecera('Horario')}"></header>
+
+        <div th:if="${error}" class="mensaje-error"
+             th:text="${error}"></div>
+
+        <div class="panel formulario">
+
+            <h3 th:text="${horario.id == null ? 'Nuevo horario' : 'Editar horario'}"></h3>
+
+            <form th:action="@{/admin/horarios/guardar}" method="post">
+
+                <input type="hidden" name="id" th:value="${horario.id}">
+
+                <label for="profesorId">Profesor</label>
+
+                <select id="profesorId" name="profesorId" required>
+
+                    <option value="">Selecciona un profesor</option>
+
+                    <option th:each="profesor : ${profesores}"
+                            th:value="${profesor.id}"
+                            th:text="${profesor.usuario.nombre + ' ' + profesor.usuario.apellidos}"
+                            th:selected="${horario.profesor != null and horario.profesor.id == profesor.id}">
+                    </option>
+
+                </select>
+
+                <label for="grupoId">Grupo</label>
+
+                <select id="grupoId" name="grupoId" required>
+
+                    <option value="">Selecciona un grupo</option>
+
+                    <option th:each="grupo : ${grupos}"
+                            th:value="${grupo.id}"
+                            th:text="${grupo.nombre + ' - ' + grupo.etapa}"
+                            th:selected="${horario.grupo != null and horario.grupo.id == grupo.id}">
+                    </option>
+
+                </select>
+
+                <label for="diaSemana">Día de la semana</label>
+
+                <select id="diaSemana" name="diaSemana" required>
+
+                    <option value="">Selecciona un día</option>
+                    <option value="1" th:selected="${horario.diaSemana == 1}">Lunes</option>
+                    <option value="2" th:selected="${horario.diaSemana == 2}">Martes</option>
+                    <option value="3" th:selected="${horario.diaSemana == 3}">Miércoles</option>
+                    <option value="4" th:selected="${horario.diaSemana == 4}">Jueves</option>
+                    <option value="5" th:selected="${horario.diaSemana == 5}">Viernes</option>
+
+                </select>
+
+                <div class="fila-formulario">
+
+                    <div>
+
+                        <label for="horaInicio">Hora de inicio</label>
+
+                        <input type="time"
+                               id="horaInicio"
+                               name="horaInicio"
+                               th:value="${horario.horaInicio != null ? #temporals.format(horario.horaInicio, 'HH:mm') : ''}"
+                               required>
+
+                    </div>
+
+                    <div>
+
+                        <label for="horaFin">Hora de fin</label>
+
+                        <input type="time"
+                               id="horaFin"
+                               name="horaFin"
+                               th:value="${horario.horaFin != null ? #temporals.format(horario.horaFin, 'HH:mm') : ''}"
+                               required>
+
+                    </div>
+
+                </div>
+
+                <label for="materia">Materia</label>
+
+                <input type="text"
+                       id="materia"
+                       name="materia"
+                       th:value="${horario.materia}"
+                       maxlength="100"
+                       placeholder="Ejemplo: Matemáticas"
+                       required>
+
+                <div class="acciones-formulario">
+
+                    <button type="submit">Guardar</button>
+
+                    <a th:href="@{/admin/horarios}"
+                       class="boton boton-secundario">
+                        Volver
+                    </a>
+
+                </div>
+
+            </form>
+
+        </div>
+
+    </main>
+
+</div>
+
+</body>
+</html>

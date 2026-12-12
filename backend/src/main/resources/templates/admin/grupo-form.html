@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Grupo - guardIA</title>
+    <link rel="stylesheet" th:href="@{/css/estilos.css}">
+</head>
+
+<body>
+
+<div class="aplicacion">
+
+    <aside th:replace="~{fragments/menu :: menu(rol='ADMIN')}"></aside>
+
+    <main class="contenido">
+
+        <header th:replace="~{fragments/cabecera :: cabecera('Grupo')}"></header>
+
+        <div th:if="${error}" class="mensaje-error"
+             th:text="${error}"></div>
+
+        <div class="panel formulario">
+
+            <h3 th:text="${grupo.id == null ? 'Nuevo grupo' : 'Editar grupo'}"></h3>
+
+            <form th:action="@{/admin/grupos/guardar}" method="post">
+
+                <input type="hidden" name="id" th:value="${grupo.id}">
+
+                <label for="nombre">Nombre del grupo</label>
+
+                <input type="text"
+                       id="nombre"
+                       name="nombre"
+                       th:value="${grupo.nombre}"
+                       placeholder="Ejemplo: 1A"
+                       maxlength="50"
+                       required>
+
+                <label for="etapa">Etapa educativa</label>
+
+                <select id="etapa" name="etapa" required>
+
+                    <option value="">Selecciona una etapa</option>
+
+                    <option value="Infantil"
+                            th:selected="${grupo.etapa == 'Infantil'}">
+                        Infantil
+                    </option>
+
+                    <option value="Primaria"
+                            th:selected="${grupo.etapa == 'Primaria'}">
+                        Primaria
+                    </option>
+
+                    <option value="ESO"
+                            th:selected="${grupo.etapa == 'ESO'}">
+                        ESO
+                    </option>
+
+                    <option value="Bachillerato"
+                            th:selected="${grupo.etapa == 'Bachillerato'}">
+                        Bachillerato
+                    </option>
+
+                </select>
+
+                <div class="acciones-formulario">
+
+                    <button type="submit">Guardar</button>
+
+                    <a th:href="@{/admin/grupos}"
+                       class="boton boton-secundario">
+                        Volver
+                    </a>
+
+                </div>
+
+            </form>
+
+        </div>
+
+    </main>
+
+</div>
+
+</body>
+</html>

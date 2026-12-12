@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Profesores - guardIA</title>
+    <link rel="stylesheet" th:href="@{/css/estilos.css}">
+    <script th:src="@{/js/funciones.js}" defer></script>
+</head>
+
+<body>
+
+<div class="aplicacion">
+
+    <aside th:replace="~{fragments/menu :: menu(rol='ADMIN')}"></aside>
+
+    <main class="contenido">
+
+        <header th:replace="~{fragments/cabecera :: cabecera('Profesores')}"></header>
+
+        <div th:if="${mensaje}" class="mensaje-correcto"
+             th:text="${mensaje}"></div>
+
+        <div th:if="${error}" class="mensaje-error"
+             th:text="${error}"></div>
+
+        <div class="panel">
+
+            <div class="barra-acciones">
+
+                <h3>Listado de profesores</h3>
+
+                <a th:href="@{/admin/profesores/nuevo}" class="boton">
+                    Nuevo profesor
+                </a>
+
+            </div>
+
+            <div class="tabla-contenedor">
+
+                <table>
+
+                    <thead>
+                    <tr>
+                        <th>Nombre</th>
+                        <th>Apellidos</th>
+                        <th>Correo electrónico</th>
+                        <th>Estado</th>
+                        <th>Acciones</th>
+                    </tr>
+                    </thead>
+
+                    <tbody>
+
+                    <tr th:each="profesor : ${profesores}">
+
+                        <td th:text="${profesor.usuario.nombre}"></td>
+
+                        <td th:text="${profesor.usuario.apellidos}"></td>
+
+                        <td th:text="${profesor.usuario.email}"></td>
+
+                        <td>
+                            <span class="estado"
+                                  th:classappend="${profesor.usuario.activo ? 'estado-ACTIVO' : 'estado-INACTIVO'}"
+                                  th:text="${profesor.usuario.activo ? 'Activo' : 'Inactivo'}">
+                            </span>
+                        </td>
+
+                        <td>
+
+                            <div class="acciones">
+
+                                <a class="boton boton-pequeno boton-secundario"
+                                   th:href="@{/admin/profesores/editar/{id}(id=${profesor.id})}">
+                                    Editar
+                                </a>
+
+                                <form th:if="${profesor.usuario.activo}"
+                                      th:action="@{/admin/profesores/desactivar/{id}(id=${profesor.id})}"
+                                      method="post"
+                                      onsubmit="return confirmarAccion('¿Desactivar este profesor?')">
+
+                                    <button class="boton-rojo boton-pequeno">
+                                        Desactivar
+                                    </button>
+
+                                </form>
+
+                                <form th:unless="${profesor.usuario.activo}"
+                                      th:action="@{/admin/profesores/activar/{id}(id=${profesor.id})}"
+                                      method="post">
+
+                                    <button class="boton-verde boton-pequeno">
+                                        Activar
+                                    </button>
+
+                                </form>
+
+                            </div>
+
+                        </td>
+
+                    </tr>
+
+                    <tr th:if="${#lists.isEmpty(profesores)}">
+                        <td colspan="5" class="sin-datos">
+                            No hay profesores registrados.
+                        </td>
+                    </tr>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </div>
+
+    </main>
+
+</div>
+
+</body>
+</html>

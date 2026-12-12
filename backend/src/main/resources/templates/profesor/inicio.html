@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>Mi espacio - guardIA</title>
+
+    <link rel="stylesheet" th:href="@{/css/estilos.css}">
+</head>
+
+<body>
+
+<div class="aplicacion">
+
+    <aside th:replace="~{fragments/menu :: menu(rol='PROFESOR')}">
+    </aside>
+
+    <main class="contenido">
+
+        <header th:replace="~{fragments/cabecera :: cabecera('Inicio')}">
+        </header>
+
+        <div class="panel">
+
+            <h2>Bienvenido a guardIA</h2>
+
+            <p>
+                Desde tu espacio personal puedes consultar tu horario,
+                comunicar ausencias y revisar tus guardias.
+            </p>
+
+        </div>
+
+        <div class="tarjetas">
+
+            <a th:href="@{/profesor/mis-guardias}"
+               class="tarjeta tarjeta-azul">
+
+                <h3>Mis guardias</h3>
+
+                <p>
+                    Consulta las guardias que tienes asignadas.
+                </p>
+
+            </a>
+
+            <a th:href="@{/profesor/ausencias/nueva}"
+               class="tarjeta tarjeta-amarilla">
+
+                <h3>Comunicar ausencia</h3>
+
+                <p>
+                    Comunica una nueva ausencia al administrador.
+                </p>
+
+            </a>
+
+            <a th:href="@{/profesor/mis-ausencias}"
+               class="tarjeta tarjeta-verde">
+
+                <h3>Mis ausencias</h3>
+
+                <p>
+                    Consulta el estado de tus ausencias.
+                </p>
+
+            </a>
+
+            <a th:href="@{/profesor/mi-horario}"
+               class="tarjeta tarjeta-azul">
+
+                <h3>Mi horario</h3>
+
+                <p>
+                    Consulta tu horario semanal.
+                </p>
+
+            </a>
+
+        </div>
+
+    </main>
+
+</div>
+
+</body>
+</html>

@@ -1,0 +1,16 @@
+# IntelliJ
+.idea/
+*.iml
+
+# Archivos compilados
+target/
+build/
+.gradle/
+
+# Configuracion local
+.env
+local.properties
+*.log
+
+# Respaldo de Git
+.git_respaldo/

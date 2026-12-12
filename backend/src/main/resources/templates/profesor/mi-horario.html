@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mi horario - guardIA</title>
+    <link rel="stylesheet" th:href="@{/css/estilos.css}">
+</head>
+
+<body>
+
+<div class="aplicacion">
+
+    <aside th:replace="~{fragments/menu :: menu(rol='PROFESOR')}"></aside>
+
+    <main class="contenido">
+
+        <header th:replace="~{fragments/cabecera :: cabecera('Mi horario')}"></header>
+
+        <div class="panel">
+
+            <h3>Horario semanal</h3>
+
+            <div class="tabla-contenedor">
+
+                <table>
+
+                    <thead>
+                    <tr>
+                        <th>Día</th>
+                        <th>Inicio</th>
+                        <th>Fin</th>
+                        <th>Grupo</th>
+                        <th>Materia</th>
+                    </tr>
+                    </thead>
+
+                    <tbody>
+
+                    <tr th:each="horario : ${horarios}">
+
+                        <td th:switch="${horario.diaSemana}">
+                            <span th:case="1">Lunes</span>
+                            <span th:case="2">Martes</span>
+                            <span th:case="3">Miércoles</span>
+                            <span th:case="4">Jueves</span>
+                            <span th:case="5">Viernes</span>
+                        </td>
+
+                        <td th:text="${#temporals.format(horario.horaInicio, 'HH:mm')}"></td>
+
+                        <td th:text="${#temporals.format(horario.horaFin, 'HH:mm')}"></td>
+
+                        <td th:text="${horario.grupo.nombre}"></td>
+
+                        <td th:text="${horario.materia}"></td>
+
+                    </tr>
+
+                    <tr th:if="${#lists.isEmpty(horarios)}">
+
+                        <td colspan="5" class="sin-datos">
+                            Todavía no tienes ningún horario registrado.
+                        </td>
+
+                    </tr>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </div>
+
+    </main>
+
+</div>
+
+</body>
+</html>

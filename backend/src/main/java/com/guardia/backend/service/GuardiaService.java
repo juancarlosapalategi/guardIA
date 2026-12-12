@@ -1,0 +1,290 @@
+package com.guardia.backend.service;
+
+import com.guardia.backend.entity.Ausencia;
+import com.guardia.backend.entity.Cobertura;
+import com.guardia.backend.entity.Guardia;
+import com.guardia.backend.entity.Horario;
+import com.guardia.backend.entity.Profesor;
+import com.guardia.backend.repository.AusenciaRepository;
+import com.guardia.backend.repository.CoberturaRepository;
+import com.guardia.backend.repository.GuardiaRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.List;
+
+@Service
+public class GuardiaService {
+
+    private final GuardiaRepository guardiaRepository;
+    private final CoberturaRepository coberturaRepository;
+    private final AusenciaRepository ausenciaRepository;
+    private final ProfesorService profesorService;
+    private final HorarioService horarioService;
+    private final DisponibilidadService disponibilidadService;
+
+    public GuardiaService(
+            GuardiaRepository guardiaRepository,
+            CoberturaRepository coberturaRepository,
+            AusenciaRepository ausenciaRepository,
+            ProfesorService profesorService,
+            HorarioService horarioService,
+            DisponibilidadService disponibilidadService) {
+
+        this.guardiaRepository = guardiaRepository;
+        this.coberturaRepository = coberturaRepository;
+        this.ausenciaRepository = ausenciaRepository;
+        this.profesorService = profesorService;
+        this.horarioService = horarioService;
+        this.disponibilidadService = disponibilidadService;
+    }
+
+    public List<Guardia> listar() {
+        return guardiaRepository.findAll();
+    }
+
+    public Guardia buscarPorId(Long id) {
+        return guardiaRepository.findById(id).orElse(null);
+    }
+
+    public List<Guardia> listarPorProfesor(Long profesorId) {
+        return guardiaRepository.findByProfesorId(profesorId);
+    }
+
+    public List<Guardia> listarPorFecha(LocalDate fecha) {
+        return guardiaRepository.findByCoberturaAusenciaFecha(fecha);
+    }
+
+    public List<Profesor> buscarCandidatos(Long coberturaId) {
+
+        Cobertura cobertura = coberturaRepository
+                .findById(coberturaId).orElse(null);
+
+        if (cobertura == null) {
+            throw new IllegalArgumentException(
+                    "Cobertura no encontrada");
+        }
+
+        List<Profesor> candidatos = new ArrayList<>();
+
+        List<Profesor> profesores =
+                profesorService.listarActivos();
+
+        for (Profesor profesor : profesores) {
+
+            if (puedeRealizarGuardia(profesor, cobertura, null)) {
+                candidatos.add(profesor);
+            }
+        }
+
+        return candidatos;
+    }
+
+    public boolean puedeRealizarGuardia(
+            Profesor profesor, Cobertura cobertura,
+            Long guardiaActualId) {
+
+        if (!profesor.getUsuario().isActivo()) {
+            return false;
+        }
+
+        if (profesor.getId().equals(
+                cobertura.getAusencia().getProfesor().getId())) {
+
+            return false;
+        }
+
+        LocalDate fecha = cobertura.getAusencia().getFecha();
+
+        int diaSemana = fecha.getDayOfWeek().getValue();
+
+        LocalTime inicio = cobertura.getHoraInicio();
+        LocalTime fin = cobertura.getHoraFin();
+
+        if (!disponibilidadService.estaDisponible(
+                profesor.getId(), diaSemana, inicio, fin)) {
+
+            return false;
+        }
+
+        List<Horario> horarios =
+                horarioService.listarPorProfesorYDia(
+                        profesor.getId(), diaSemana);
+
+        for (Horario horario : horarios) {
+
+            if (horarioService.coincidenHoras(
+                    inicio, fin,
+                    horario.getHoraInicio(),
+                    horario.getHoraFin())) {
+
+                return false;
+            }
+        }
+
+        List<Ausencia> ausencias =
+                ausenciaRepository.findByProfesorIdAndFecha(
+                        profesor.getId(), fecha);
+
+        for (Ausencia ausencia : ausencias) {
+
+            if (ausencia.getEstado().equals("RECHAZADA")) {
+                continue;
+            }
+
+            if (horarioService.coincidenHoras(
+                    inicio, fin,
+                    ausencia.getHoraInicio(),
+                    ausencia.getHoraFin())) {
+
+                return false;
+            }
+        }
+
+        List<Guardia> guardias =
+                guardiaRepository
+                        .findByProfesorIdAndCoberturaAusenciaFecha(
+                                profesor.getId(), fecha);
+
+        for (Guardia guardia : guardias) {
+
+            if (!guardia.getEstado().equals("ASIGNADA")) {
+                continue;
+            }
+
+            if (guardia.getId().equals(guardiaActualId)) {
+                continue;
+            }
+
+            Cobertura otraCobertura = guardia.getCobertura();
+
+            if (horarioService.coincidenHoras(
+                    inicio, fin,
+                    otraCobertura.getHoraInicio(),
+                    otraCobertura.getHoraFin())) {
+
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    @Transactional
+    public Guardia asignar(Long coberturaId, Long profesorId) {
+
+        Cobertura cobertura = coberturaRepository
+                .findById(coberturaId).orElse(null);
+
+        Profesor profesor = profesorService.buscarPorId(profesorId);
+
+        if (cobertura == null) {
+            throw new IllegalArgumentException(
+                    "Cobertura no encontrada");
+        }
+
+        if (profesor == null) {
+            throw new IllegalArgumentException(
+                    "Profesor no encontrado");
+        }
+
+        if (!cobertura.getEstado().equals("PENDIENTE")) {
+            throw new IllegalArgumentException(
+                    "La cobertura no está pendiente");
+        }
+
+        if (!cobertura.getAusencia().getEstado().equals("ACEPTADA")) {
+            throw new IllegalArgumentException(
+                    "La ausencia no está aceptada");
+        }
+
+        if (guardiaRepository.existsByCoberturaIdAndEstado(
+                coberturaId, "ASIGNADA")) {
+
+            throw new IllegalArgumentException(
+                    "La cobertura ya tiene una guardia asignada");
+        }
+
+        if (!puedeRealizarGuardia(profesor, cobertura, null)) {
+            throw new IllegalArgumentException(
+                    "El profesor no está disponible");
+        }
+
+        Guardia guardia = new Guardia();
+
+        guardia.setCobertura(cobertura);
+        guardia.setProfesor(profesor);
+        guardia.setEstado("ASIGNADA");
+
+        guardiaRepository.save(guardia);
+
+        cobertura.setEstado("CUBIERTA");
+
+        coberturaRepository.save(cobertura);
+
+        return guardia;
+    }
+
+    @Transactional
+    public void modificar(Long guardiaId, Long profesorId) {
+
+        Guardia guardia = buscarPorId(guardiaId);
+
+        Profesor profesor = profesorService.buscarPorId(profesorId);
+
+        if (guardia == null) {
+            throw new IllegalArgumentException(
+                    "Guardia no encontrada");
+        }
+
+        if (profesor == null) {
+            throw new IllegalArgumentException(
+                    "Profesor no encontrado");
+        }
+
+        if (!guardia.getEstado().equals("ASIGNADA")) {
+            throw new IllegalArgumentException(
+                    "La guardia no está asignada");
+        }
+
+        if (!puedeRealizarGuardia(
+                profesor, guardia.getCobertura(), guardiaId)) {
+
+            throw new IllegalArgumentException(
+                    "El profesor no está disponible");
+        }
+
+        guardia.setProfesor(profesor);
+
+        guardiaRepository.save(guardia);
+    }
+
+    @Transactional
+    public void cancelar(Long guardiaId) {
+
+        Guardia guardia = buscarPorId(guardiaId);
+
+        if (guardia == null) {
+            throw new IllegalArgumentException(
+                    "Guardia no encontrada");
+        }
+
+        if (!guardia.getEstado().equals("ASIGNADA")) {
+            throw new IllegalArgumentException(
+                    "La guardia ya está cancelada");
+        }
+
+        guardia.setEstado("CANCELADA");
+
+        guardiaRepository.save(guardia);
+
+        Cobertura cobertura = guardia.getCobertura();
+
+        cobertura.setEstado("PENDIENTE");
+
+        coberturaRepository.save(cobertura);
+    }
+}

@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Disponibilidad - guardIA</title>
+    <link rel="stylesheet" th:href="@{/css/estilos.css}">
+</head>
+
+<body>
+
+<div class="aplicacion">
+
+    <aside th:replace="~{fragments/menu :: menu(rol='ADMIN')}"></aside>
+
+    <main class="contenido">
+
+        <header th:replace="~{fragments/cabecera :: cabecera('Disponibilidad')}"></header>
+
+        <div th:if="${error}" class="mensaje-error"
+             th:text="${error}"></div>
+
+        <div class="panel formulario">
+
+            <h3 th:text="${disponibilidad.id == null ? 'Nueva disponibilidad' : 'Editar disponibilidad'}"></h3>
+
+            <form th:action="@{/admin/disponibilidades/guardar}" method="post">
+
+                <input type="hidden"
+                       name="id"
+                       th:value="${disponibilidad.id}">
+
+                <label for="profesorId">Profesor</label>
+
+                <select id="profesorId" name="profesorId" required>
+
+                    <option value="">Selecciona un profesor</option>
+
+                    <option th:each="profesor : ${profesores}"
+                            th:value="${profesor.id}"
+                            th:text="${profesor.usuario.nombre + ' ' + profesor.usuario.apellidos}"
+                            th:selected="${disponibilidad.profesor != null and disponibilidad.profesor.id == profesor.id}">
+                    </option>
+
+                </select>
+
+                <label for="diaSemana">Día de la semana</label>
+
+                <select id="diaSemana" name="diaSemana" required>
+
+                    <option value="">Selecciona un día</option>
+                    <option value="1" th:selected="${disponibilidad.diaSemana == 1}">Lunes</option>
+                    <option value="2" th:selected="${disponibilidad.diaSemana == 2}">Martes</option>
+                    <option value="3" th:selected="${disponibilidad.diaSemana == 3}">Miércoles</option>
+                    <option value="4" th:selected="${disponibilidad.diaSemana == 4}">Jueves</option>
+                    <option value="5" th:selected="${disponibilidad.diaSemana == 5}">Viernes</option>
+
+                </select>
+
+                <div class="fila-formulario">
+
+                    <div>
+
+                        <label for="horaInicio">Hora de inicio</label>
+
+                        <input type="time"
+                               id="horaInicio"
+                               name="horaInicio"
+                               th:value="${disponibilidad.horaInicio != null ? #temporals.format(disponibilidad.horaInicio, 'HH:mm') : ''}"
+                               required>
+
+                    </div>
+
+                    <div>
+
+                        <label for="horaFin">Hora de fin</label>
+
+                        <input type="time"
+                               id="horaFin"
+                               name="horaFin"
+                               th:value="${disponibilidad.horaFin != null ? #temporals.format(disponibilidad.horaFin, 'HH:mm') : ''}"
+                               required>
+
+                    </div>
+
+                </div>
+
+                <label for="tipo">Tipo de disponibilidad</label>
+
+                <input type="text"
+                       id="tipo"
+                       name="tipo"
+                       th:value="${disponibilidad.tipo}"
+                       maxlength="50"
+                       placeholder="Ejemplo: Complementaria"
+                       required>
+
+                <div class="acciones-formulario">
+
+                    <button type="submit">Guardar</button>
+
+                    <a th:href="@{/admin/disponibilidades}"
+                       class="boton boton-secundario">
+                        Volver
+                    </a>
+
+                </div>
+
+            </form>
+
+        </div>
+
+    </main>
+
+</div>
+
+</body>
+</html>

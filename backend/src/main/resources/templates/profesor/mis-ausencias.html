@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mis ausencias - guardIA</title>
+    <link rel="stylesheet" th:href="@{/css/estilos.css}">
+</head>
+
+<body>
+
+<div class="aplicacion">
+
+    <aside th:replace="~{fragments/menu :: menu(rol='PROFESOR')}"></aside>
+
+    <main class="contenido">
+
+        <header th:replace="~{fragments/cabecera :: cabecera('Mis ausencias')}"></header>
+
+        <div th:if="${mensaje}"
+             class="mensaje-correcto"
+             th:text="${mensaje}">
+        </div>
+
+        <div th:if="${error}"
+             class="mensaje-error"
+             th:text="${error}">
+        </div>
+
+        <div class="panel">
+
+            <div class="barra-acciones">
+
+                <h3>Ausencias comunicadas</h3>
+
+                <a th:href="@{/profesor/ausencias/nueva}"
+                   class="boton">
+                    Comunicar ausencia
+                </a>
+
+            </div>
+
+            <div class="tabla-contenedor">
+
+                <table>
+
+                    <thead>
+                    <tr>
+                        <th>Fecha</th>
+                        <th>Inicio</th>
+                        <th>Fin</th>
+                        <th>Observaciones</th>
+                        <th>Estado</th>
+                    </tr>
+                    </thead>
+
+                    <tbody>
+
+                    <tr th:each="ausencia : ${ausencias}">
+
+                        <td th:text="${#temporals.format(ausencia.fecha, 'dd/MM/yyyy')}"></td>
+
+                        <td th:text="${#temporals.format(ausencia.horaInicio, 'HH:mm')}"></td>
+
+                        <td th:text="${#temporals.format(ausencia.horaFin, 'HH:mm')}"></td>
+
+                        <td th:text="${ausencia.observaciones}"></td>
+
+                        <td>
+
+                            <span class="estado"
+                                  th:classappend="${'estado-' + ausencia.estado}"
+                                  th:text="${ausencia.estado}">
+                            </span>
+
+                        </td>
+
+                    </tr>
+
+                    <tr th:if="${#lists.isEmpty(ausencias)}">
+
+                        <td colspan="5" class="sin-datos">
+                            No tienes ninguna ausencia registrada.
+                        </td>
+
+                    </tr>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </div>
+
+    </main>
+
+</div>
+
+</body>
+</html>
