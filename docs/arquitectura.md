@@ -151,6 +151,7 @@ Decisión: **HTTP Basic sin sesión**, una sola cadena de seguridad. Es lo más 
 @Bean
 SecurityFilterChain seguridad(HttpSecurity http) throws Exception {
     http.authorizeHttpRequests(a -> a
+            .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()  // si no, un 404 o 500 llega como 403
             .requestMatchers("/api/admin/**").hasRole("ADMIN")
             .requestMatchers("/api/profesor/**").hasRole("PROFESOR")
             .requestMatchers("/api/**").authenticated()
