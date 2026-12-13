@@ -58,7 +58,15 @@ public class GuardiaService {
         return guardiaRepository.findByCoberturaAusenciaFecha(fecha);
     }
 
-    public List<Profesor> buscarCandidatos(Long coberturaId) {
+    /**
+     * Profesores que pueden cubrir la cobertura.
+     *
+     * @param guardiaActualId al cambiar el profesor de una guardia, su id:
+     *                        así esa guardia no cuenta como solape. Al
+     *                        asignar una guardia nueva, {@code null}.
+     */
+    public List<Profesor> buscarCandidatos(
+            Long coberturaId, Long guardiaActualId) {
 
         Cobertura cobertura = coberturaRepository
                 .findById(coberturaId).orElse(null);
@@ -75,7 +83,9 @@ public class GuardiaService {
 
         for (Profesor profesor : profesores) {
 
-            if (puedeRealizarGuardia(profesor, cobertura, null)) {
+            if (puedeRealizarGuardia(
+                    profesor, cobertura, guardiaActualId)) {
+
                 candidatos.add(profesor);
             }
         }

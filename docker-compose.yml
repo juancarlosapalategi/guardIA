@@ -1,0 +1,28 @@
+# MariaDB para DESARROLLO. Las contraseñas están a la vista: no usar en producción.
+#
+#   docker compose up -d --wait    levanta la base de datos y espera a que esté lista
+#   docker compose down            la para (los datos se conservan)
+#   docker compose down -v         la para y BORRA los datos
+#
+# Los scripts de database/ se ejecutan en orden alfabético solo la primera vez,
+# cuando el volumen está vacío. Si cambian, hay que borrar los datos y volver a levantarla.
+
+services:
+  db:
+    image: mariadb:11
+    environment:
+      MARIADB_ROOT_PASSWORD: guardia_root_dev
+      TZ: Europe/Madrid
+    ports:
+      - "127.0.0.1:3306:3306"   # solo accesible desde este PC
+    volumes:
+      - ./database:/docker-entrypoint-initdb.d:ro
+      - datos:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  datos:

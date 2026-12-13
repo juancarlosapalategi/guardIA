@@ -1,0 +1,115 @@
+# Tareas del backend
+
+Lista de trabajo del backend de guardIA. El cómo y el porqué de cada fase están en [plan-backend.md](plan-backend.md); el contrato de la API, en [arquitectura.md §4.4](arquitectura.md#44-contrato-de-la-api-v1).
+
+## Cómo usar este fichero (también para agentes)
+
+1. Trabajar en la rama `aitor-dev`.
+2. Coger la **primera tarea sin marcar** de la fase en curso. No empezar una fase sin cerrar la anterior, salvo que se indique.
+3. Antes de dar una tarea por hecha, comprobar su criterio **"Hecho cuando"**. Si la tarea añade o cambia endpoints, también: compila, `./mvnw test` pasa (desde B1.8), está probada en Postman y coincide con arquitectura.md §4.4.
+4. Marcar `[x]`. Si queda a medias, usar `[~]` y explicar en el registro qué falta.
+5. Si al hacer una tarea aparece trabajo nuevo, añadirlo como tarea en la fase que toque, no hacerlo "de paso".
+6. Al terminar la sesión, añadir una línea al [registro](#registro) y actualizar "Fase en curso".
+7. No hacer commit ni push sin que lo pida el usuario.
+
+Leyenda: `[ ]` pendiente · `[~]` en curso o a medias · `[x]` hecha
+
+**Fase en curso: B2**
+
+---
+
+## B0. Puesta en orden
+
+- [x] B0.1 Crear la rama `aitor-dev` desde `main`.
+- [x] B0.2 Renombrar Zaintzak → guardIA (`groupId`, paquetes del test y de los DTO). Hecho cuando: no queda `zaintzak` en el código y compila.
+- [x] B0.3 Documentación: `arquitectura.md`, `plan-backend.md`, `tasks-backend.md`, `README.md`.
+- [x] B0.4 `.gitignore` con reglas de Android.
+- [x] B0.5 Commit inicial en `aitor-dev`.
+
+## B1. Base de la API
+
+- [x] B1.1 Crear la etiqueta `panel-web-thymeleaf` sobre `8810cef` (y subirla a GitHub cuando lo decida el usuario).
+- [x] B1.2 `database/00_usuario.sql`: crear `guardia_java_user` con contraseña de desarrollo y permisos sobre `guardia_java`. Hecho cuando: ejecutando `00` → `01` → `02` en una BD vacía, el backend conecta.
+- [x] B1.3 `database/03_datos_prueba.sql`: 6–8 profesores con contraseña común (hash BCrypt, contraseña en claro en un comentario), horarios L–V, disponibilidades con 2–3 candidatos por franja, una ausencia pendiente y otra aceptada con coberturas. Hecho cuando: el script se ejecuta sin errores sobre `01` + `02`, y con la API de B3 cada cobertura tiene al menos un candidato.
+- [x] B1.4 `docker-compose.yml` en la raíz con MariaDB que ejecute `database/*.sql` al iniciarse. Documentar en el README. Hecho cuando: `docker compose up -d` deja la BD lista para el backend.
+- [x] B1.5 Mover a `GuardiaService.buscarCandidatos(coberturaId, guardiaActualId)` la lógica de candidatos de `GuardiaController.editar`. Revisar los demás controladores web por si tienen lógica que deba ir al servicio.
+- [x] B1.6 Retirar Thymeleaf: borrar `controller/*` web, `templates/`, `static/`, las 3 dependencias del `pom.xml` y `spring.thymeleaf.cache`. Hecho cuando: `./mvnw -DskipTests package` compila.
+- [x] B1.7 Nueva `SecurityConfig`: HTTP Basic, sin sesión, sin CSRF, reglas por rol (arquitectura.md §4.3).
+- [x] B1.8 Tests: eliminar `contextLoads`; añadir un primer test unitario con Mockito. Hecho cuando: `./mvnw test` pasa sin BD.
+- [x] B1.9 `exception/NoEncontradoException` y `controller/ApiErrores` (400, 404, validación, JSON mal formado → `{"mensaje": ...}`).
+- [x] B1.10 `dto/UsuarioDTO` + `controller/AuthController` con `GET /api/auth/yo`. Borrar los `AusenciaDTO`/`GuardiaDTO` vacíos o rellenarlos en B2. Hecho cuando: 200 con admin y con un profesor (con `profesorId`), 401 sin credenciales o con contraseña mala.
+- [x] B1.11 Colección Postman en `docs/postman/` con `baseUrl` y auth Basic a nivel de colección; petición `auth/yo`.
+- [x] B1.12 README: cómo levantar BD (Docker o manual), variables de entorno, usuarios de prueba. Avisar al compañero de Android: **login disponible**.
+
+## B2. API zona profesor
+
+- [ ] B2.1 DTO de salida: `ProfesorDTO`, `GrupoDTO`, `HorarioDTO`, `AusenciaDTO`, `CoberturaDTO`, `GuardiaDTO` (records con `desde(...)`).
+- [ ] B2.2 `GuardiaService`: método para las guardias `ASIGNADA` de un profesor.
+- [ ] B2.3 `ZonaProfesorController`: `GET /api/profesor/horario`, `/guardias`, `/ausencias`.
+- [ ] B2.4 `NuevaAusenciaDTO` con validación + `POST /api/profesor/ausencias` (201). La `Ausencia` que recibe `AusenciaService.registrar` debe llevar el profesor cargado con `profesorService.buscarPorEmail`, no uno nuevo con solo el id: `registrar` lee `getProfesor().getUsuario().isActivo()` y daría un 500 en vez de un 400.
+- [ ] B2.5 Postman: carpeta Profesor. Hecho cuando: un profesor crea una ausencia y la ve como `PENDIENTE`; el admin recibe 403 en `/api/profesor/**`.
+- [ ] B2.6 Avisar al compañero de Android: **zona profesor disponible**.
+
+## B3. API jefatura: día a día
+
+- [ ] B3.1 `AusenciaController`: `GET /api/admin/ausencias?estado=`, `POST` (registrar para un profesor), `POST /{id}/aceptar`, `POST /{id}/rechazar`.
+- [ ] B3.2 `GuardiasDelDiaDTO` + `GET /api/admin/guardias?fecha=` (por defecto hoy).
+- [ ] B3.3 `GET /api/admin/coberturas/{id}/candidatos` y `GET /api/admin/guardias/{id}/candidatos`. Comprobar también que cada cobertura de `03_datos_prueba.sql` tiene al menos un candidato (criterio pendiente de B1.3; con SQL ya se comprobó). Decidir si `buscarCandidatos` rechaza una cobertura que no está `PENDIENTE` o una guardia que no está `ASIGNADA`: el panel web lo comprobaba en el controlador y se pierde en B1.6 (`asignar` y `modificar` sí lo validan al guardar).
+- [ ] B3.4 `POST /api/admin/guardias` (asignar), `PUT /api/admin/guardias/{id}` (cambiar profesor), `POST /api/admin/guardias/{id}/cancelar`.
+- [ ] B3.5 Postman: carpeta Jefatura con el flujo completo. Hecho cuando: ausencia → aceptar → coberturas → candidatos → asignar → el sustituto la ve → cancelar → vuelve a pendiente.
+- [ ] B3.6 Avisar al compañero de Android: **ausencias y guardias de jefatura disponibles**.
+
+## B4. API jefatura: datos del centro
+
+- [ ] B4.1 Grupos: `GrupoFormDTO` + `GrupoController` (listar, crear, editar, activar, desactivar). Sirve de plantilla para los demás. `activar`/`desactivar` de `GrupoService` y `ProfesorService` ignoran un id inexistente: deben dar 404. También al editar: hoy "Grupo no encontrado" y "Profesor no encontrado" (B4.2) son `IllegalArgumentException` (400) y deben ser `NoEncontradoException`.
+- [ ] B4.2 Profesores: `ProfesorFormDTO` + `ProfesorController` (listar, ver, crear, editar con contraseña opcional, activar, desactivar). La respuesta nunca incluye la contraseña.
+- [ ] B4.3 Horarios: `HorarioFormDTO` + `HorarioController` (listar con `?profesorId=`, crear, editar, borrar con 404 si no existe). Buscar profesor y grupo por id y montar la entidad pasa al servicio (hoy lo hace `HorarioController.guardar`), como en `GrupoService.crear`.
+- [ ] B4.4 Disponibilidades: `DisponibilidadFormDTO` + `DisponibilidadController` (igual que horarios, también el montaje de la entidad en el servicio).
+- [ ] B4.5 Postman: carpeta Centro. Hecho cuando: desde una BD sin datos de prueba se monta un centro mínimo solo por API y el flujo de B3 funciona.
+- [ ] B4.6 Avisar al compañero de Android: **gestión del centro disponible**.
+
+## B5. Calidad
+
+- [ ] B5.1 Tests de `CoberturaService.generarCoberturas` (día completo, parcial, sin clases).
+- [ ] B5.2 Tests de `GuardiaService.puedeRealizarGuardia` (cada motivo de descarte + caso válido).
+- [ ] B5.3 Tests de `AusenciaService.registrar` (fin de semana, horas al revés, solape).
+- [ ] B5.4 Test `@WebMvcTest` de seguridad (401 / 403 / 200) con `@MockitoBean`.
+- [ ] B5.5 Decidir si se permiten ausencias en fechas pasadas y aplicarlo.
+- [ ] B5.6 Sustituir `System.out.println` por logger.
+- [ ] B5.7 Repasar los mensajes de error que llegan a la app (claros, en español, sin detalles internos). Los 401 y 403 de Spring Security y el 404 de una ruta inexistente no pasan por `ApiErrores`: llegan con el JSON por defecto de Spring (`timestamp`, `status`, `error`, `path`), sin `mensaje`. Decidir si se unifican o si la app se guía solo por el código HTTP en esos casos.
+
+## B6. Opcionales
+
+- [ ] B6.a Ordenar candidatos por número de guardias, con empates al azar.
+- [ ] B6.b Asignación automática al aceptar una ausencia (requiere B6.a).
+- [ ] B6.c Endpoint de estadísticas de guardias por profesor.
+- [ ] B6.d JWT en lugar de HTTP Basic (coordinar con la app).
+- [ ] B6.e Notificaciones push con FCM (cambia la BD; coordinar con la app).
+- [ ] B6.f `Dockerfile` del backend y servicio en `docker-compose.yml`.
+
+## B7. Cierre
+
+- [ ] B7.1 Diagrama entidad-relación para la memoria.
+- [ ] B7.2 Texto del backend para el apartado 5 de la memoria (arquitectura, seguridad, API, pruebas).
+- [ ] B7.3 Capturas de Postman y resultado de los tests.
+
+---
+
+## Registro
+
+Una línea por sesión: qué se hizo, qué decisiones se tomaron y qué queda a medias.
+
+| Fecha | Tareas | Notas |
+|---|---|---|
+| 2026-12-13 | B0.1–B0.5 | Decidido: todo en la app y retirar Thymeleaf; el backend pasa a ser solo API. La app la desarrolla otra persona en paralelo; el backend es de Aitor. |
+| 2026-12-13 | B1.1–B1.3 | Etiqueta `panel-web-thymeleaf` sobre `8810cef` (solo local, sin subir). BD de desarrollo: `00_usuario.sql` (contraseña `guardia_dev`) y `03_datos_prueba.sql` (profesores con `profesor123`, ausencias en fechas relativas), probados en MariaDB 11. Los candidatos se comprobaron con SQL; falta hacerlo con la API (B3.3). Siguiente: B1.4. |
+| 2026-12-13 | B1.4 | `docker-compose.yml` con MariaDB 11, puerto 3306 solo en `127.0.0.1`, volumen `datos` y healthcheck (`up -d --wait`). Comprobado desde cero: se ejecutan `00`–`03`, tildes correctas y el backend arranca y valida el esquema. Siguiente: B1.5. |
+| 2026-12-13 | B1.5 | `GuardiaService.buscarCandidatos(coberturaId, guardiaActualId)` sustituye al bucle de `GuardiaController.editar`; la comprobación de profesor activo pasa a `AusenciaService.registrar`. Revisados los demás controladores: lo que queda es montaje de entidades y comprobaciones de navegación; anotado en B3.3, B4.1, B4.3 y B4.4. Compila; sin probar en ejecución (el panel se retira en B1.6). Siguiente: B1.6. |
+| 2026-12-13 | B1.6 | Retirado el panel web: controladores, `templates/`, `static/`, las 3 dependencias de Thymeleaf y `spring.thymeleaf.cache`. `clean package` sin tests compila. `SecurityConfig` aún apunta a `/login`, que ya no existe: se reescribe en B1.7. Siguiente: B1.7. |
+| 2026-12-13 | B1.7 | `SecurityConfig` nueva: HTTP Basic, sin sesión ni CSRF, reglas por rol. Se permite el reenvío interno a `/error`; sin eso un 404 llegaba como 403 (añadido a arquitectura.md §4.3). Compila y probada con `curl` contra una BD temporal (401, 403, 404, usuario desactivado, sin cookies). Siguiente: B1.8. |
+| 2026-12-13 | B1.8 | Eliminado `contextLoads` (necesitaba MariaDB). Primer test unitario con Mockito: `HorarioServiceTest` (solape de clases del profesor y clases consecutivas, a través de `guardar`). `./mvnw clean test` pasa. Siguiente: B1.9. |
+| 2026-12-13 | B1.9 | `NoEncontradoException`, `ErrorDTO` y `ApiErrores`. Añadido sobre el plan: un parámetro de URL con otro tipo (`?fecha=abc`) también da 400 con `mensaje`. Probado con un test temporal de MockMvc, ya borrado. Siguiente: B1.10. |
+| 2026-12-13 | B1.10 | `UsuarioDTO` y `AuthController` con `GET /api/auth/yo`. Borrados `AusenciaDTO` y `GuardiaDTO` vacíos (B2.1 los crea como `record`). `./mvnw clean test` pasa; probado con `curl` contra una BD temporal (admin y profesora 200; sin credenciales y contraseña mala 401). Falta la prueba en Postman, con la colección de B1.11. Siguiente: B1.11. |
+| 2026-12-13 | B1.11 | `docs/postman/guardIA.postman_collection.json`: Basic del admin a nivel de colección (`adminPassword` se rellena en Postman, no va a git) y carpeta Auth con `auth/yo` como admin, profesora, sin credenciales y con contraseña mala. Las 4 pasan con `newman` contra una BD temporal; falta importarla en la app Postman. Siguiente: B1.12. |
+| 2026-12-13 | B1.12 | README: usuarios de prueba, cómo probar la API y conexión desde la app. `aitor-dev` subida (PR #1) y aviso de «login disponible» enviado al compañero de Android. Todas las tareas de B1 están hechas; siguiente: revisar la fase antes de empezar B2. |
+| 2026-12-13 | Revisión B1 | Fase cerrada. `./mvnw clean test` pasa sin BD; `auth/yo` comprobado desde cero contra una BD temporal (`00`→`03`): admin y profesora 200, sin credenciales y contraseña mala 401, 403 cruzado entre zonas, sin cookie de sesión. Anotado en B2.4 cargar el profesor con `buscarPorEmail` y en B5.7 que los 401/403/404 de Spring no llevan `mensaje`. Siguiente: B2.1. |

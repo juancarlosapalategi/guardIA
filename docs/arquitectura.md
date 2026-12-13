@@ -1,0 +1,437 @@
+# guardIA: plan de arquitectura
+
+Documento guía del proyecto. Describe qué hay, qué se va a construir, cómo se organiza y en qué orden. Se actualiza al final de cada sesión de trabajo (sección [Estado y registro](#9-estado-y-registro)).
+
+**Reparto:** backend y base de datos → Aitor ([plan-backend.md](plan-backend.md), [tasks-backend.md](tasks-backend.md)). App Android → otra persona del equipo, en paralelo. Este documento es el punto de encuentro de los dos: sobre todo el **contrato de la API (§4.4)**.
+
+> Proyecto de aprendizaje del ciclo DAM. La prioridad es que funcione, que se entienda y que se pueda explicar en la memoria, no que sea una aplicación empresarial. Ante la duda, gana la opción más sencilla.
+
+---
+
+## 1. Qué es guardIA (alcance actual)
+
+Aplicación **Android** para gestionar las guardias del profesorado de un centro. Todo se hace desde la app, tanto el profesorado como jefatura:
+
+1. Un profesor comunica una ausencia (fecha + tramo horario), o jefatura la registra por él.
+2. Jefatura la acepta o la rechaza.
+3. Al aceptarla, el sistema cruza la ausencia con el horario del profesor y crea una **cobertura** por cada clase afectada.
+4. Para cada cobertura, el sistema calcula los **candidatos**: profesores activos que en ese tramo tienen una disponibilidad (hora no lectiva), no tienen clase, no están ausentes y no tienen ya otra guardia.
+5. Jefatura asigna la guardia a un candidato. Puede cambiarla o cancelarla (la cobertura vuelve a quedar pendiente).
+6. El profesor consulta su horario, sus guardias y sus ausencias.
+7. Jefatura mantiene los datos del centro: profesores, grupos, horarios y disponibilidades.
+
+### Propuesta original frente a lo que se va a hacer
+
+La memoria (ProyectoDAM_20262027) describe más de lo que se va a construir. Esta tabla sirve también para el apartado "Limitaciones y prospectiva" de la memoria.
+
+| Funcionalidad de la propuesta | Estado en el alcance actual |
+|---|---|
+| Comunicar y aceptar ausencias | **Sí** (lógica hecha; falta API y app) |
+| Una cobertura por cada clase afectada, también ausencias parciales | **Sí** (hecho en `CoberturaService`) |
+| Candidatos según horario y disponibilidad | **Sí** (hecho en `GuardiaService.puedeRealizarGuardia`) |
+| Asignación por jefatura, cambio y cancelación | **Sí**, manual |
+| App Android en Kotlin + Compose con API REST | **Sí**: es todo el producto |
+| Carga de los datos del centro (profesores, grupos, horarios) | **Sí**, desde la app (perfil jefatura) |
+| Asignación automática al mejor candidato | Opcional (B6.b) |
+| Desempate por número de guardias hechas / sorteo | Opcional (B6.a), solo como orden de la lista |
+| Prioridades configurables por tipo de hora no lectiva | Fuera. `disponibilidades.tipo` se guarda pero no ordena |
+| Preferencia por tutor del grupo y por etapa | Fuera. La BD no guarda tutor ni etapa del profesor |
+| Notificaciones push (FCM) y correo | Opcional (B6.e). Primero, refresco manual |
+| Excursiones de varios grupos y varios días | Fuera. Una ausencia = un día y un tramo |
+| Reasignación automática si el sustituto falta | Fuera (jefatura cancela y reasigna a mano) |
+| Estadísticas | Opcional (B6.c): recuento de guardias por profesor |
+| Perfil combinado jefatura+docente, perfil portería | Fuera. Solo `ADMIN` y `PROFESOR` |
+
+---
+
+## 2. Visión general
+
+```
+┌──────────────────────────┐        HTTP + JSON         ┌──────────────────────────────┐       JDBC      ┌──────────────┐
+│ App Android              │  ───────────────────────▶  │ backend (Spring Boot 4)      │  ─────────────▶ │ MariaDB      │
+│ Kotlin + Compose         │    /api/**  (HTTP Basic)   │ solo API REST                │                 │ guardia_java │
+│ zona profesor            │  ◀───────────────────────  │  controller/ (@RestController)│                 └──────────────┘
+│ zona jefatura            │                            │  service/    (lógica)        │
+└──────────────────────────┘                            │  repository/ + entity/ (JPA) │
+                                                        └──────────────────────────────┘
+```
+
+- **Un único cliente: la app.** El backend no genera páginas web; solo expone la API REST que consume la app.
+- **Decisión (13/12/2026): se retira el panel web Thymeleaf** que había en la primera versión (fase B1), para no tener dos interfaces que hagan lo mismo. Se conservan sus servicios, repositorios y entidades, que pasan a usarse desde la API. El código web queda guardado en la etiqueta git `panel-web-thymeleaf` por si hace falta consultarlo.
+- En la memoria: la app cubre el día a día (profesorado y jefatura, que no están delante de un ordenador) y también la configuración del centro.
+
+---
+
+## 3. Base de datos
+
+Fuente de verdad: [`database/01_estructura.sql`](../database/01_estructura.sql). Hibernate está en `ddl-auto=validate`: **si se cambia la BD hay que cambiar el script SQL y la entidad a la vez**.
+
+```
+usuarios 1──1 profesores 1──* horarios *──1 grupos
+                         1──* disponibilidades
+                         1──* ausencias 1──* coberturas *──1 grupos
+                         1──* guardias  *──1 coberturas
+```
+
+| Tabla | Para qué | Estados / valores |
+|---|---|---|
+| `usuarios` | Login. `rol` | `ADMIN`, `PROFESOR` |
+| `profesores` | Enlaza un usuario con su horario, guardias, etc. El admin **no** tiene fila aquí | |
+| `grupos` | Clases (1A, 2A...) con su `etapa` | `activo` |
+| `horarios` | Clases semanales del profesor. `dia_semana` 1 (lunes) a 5 (viernes) | |
+| `disponibilidades` | Horas no lectivas en las que puede hacer guardia. `tipo` libre (p. ej. COMPLEMENTARIA, APOYO) | |
+| `ausencias` | Un día y un tramo horario | `PENDIENTE` → `ACEPTADA` / `RECHAZADA` |
+| `coberturas` | Una por clase afectada, generadas al aceptar | `PENDIENTE` ↔ `CUBIERTA` |
+| `guardias` | Asignación de una cobertura a un profesor | `ASIGNADA`, `CANCELADA` |
+
+Los estados son `VARCHAR` con texto fijo. En Java se usan como cadenas (`"PENDIENTE"`...); en la app se usarán igual. No hace falta convertirlos a `enum` en la BD.
+
+Decisión: **no ampliar el modelo de datos** salvo que una fase opcional lo necesite de verdad.
+
+---
+
+## 4. Backend (Spring Boot)
+
+### 4.1 Punto de partida
+
+- Spring Boot 4.2, Java 17, Maven (`mvnw`), MariaDB, Spring Data JPA, Spring Security.
+- Paquete raíz `com.guardia.backend`, organizado por capas.
+- Variables de entorno necesarias para arrancar: `GUARDIA_DB_PASSWORD` y `GUARDIA_ADMIN_PASSWORD` (esta solo la primera vez: `DatosIniciales` crea `admin@guardia.local`).
+
+**Qué se conserva y qué se retira (B1):**
+
+| Se conserva | Se retira |
+|---|---|
+| `entity/`, `repository/`, `service/` | `controller/*` actuales (devuelven vistas): `AusenciaController`, `GrupoController`, `LoginController`, `InicioController`... |
+| `config/UsuarioDetailsService`, `config/DatosIniciales` | `resources/templates/` y `resources/static/` |
+| `config/SecurityConfig` (se reescribe) | Dependencias `spring-boot-starter-thymeleaf`, `thymeleaf-extras-springsecurity6`, `spring-boot-starter-thymeleaf-test` |
+| | Login por formulario, sesión y `logout` |
+
+Antes de borrar se crea la etiqueta `panel-web-thymeleaf`. La lógica que hoy está **en los controladores web** y no en los servicios se pasa a los servicios antes de borrarla. El caso conocido: `GuardiaController.editar` calcula los candidatos para cambiar una guardia; pasa a `GuardiaService.buscarCandidatos(coberturaId, guardiaActualId)`.
+
+### 4.2 Estructura objetivo
+
+```
+backend/src/main/java/com/guardia/backend/
+├── BackendApplication.java
+├── config/        SecurityConfig, UsuarioDetailsService, DatosIniciales
+├── controller/    @RestController, uno por recurso:
+│                  AuthController, ZonaProfesorController,
+│                  AusenciaController, GuardiaController, ProfesorController,
+│                  GrupoController, HorarioController, DisponibilidadController,
+│                  ApiErrores (@RestControllerAdvice)
+├── dto/           records de entrada y salida
+├── entity/        Entidades JPA (una por tabla)
+├── exception/     NoEncontradoException
+├── repository/    Interfaces JpaRepository
+└── service/       Lógica de negocio (validaciones, generar coberturas, candidatos...)
+```
+
+**Reglas:**
+
+1. **Los controladores nunca devuelven entidades**, siempre DTO. `Profesor → Usuario` lleva el hash de la contraseña; si se serializa una entidad, se filtra.
+2. DTO como `record` de Java con un método estático de conversión, sin librerías de mapeo:
+   ```java
+   public record AusenciaDTO(Long id, ProfesorDTO profesor, LocalDate fecha,
+                             LocalTime horaInicio, LocalTime horaFin,
+                             String observaciones, String estado) {
+       public static AusenciaDTO desde(Ausencia a) { ... }
+   }
+   ```
+   Para lo que envía la app se usan records de entrada aparte (`NuevaAusenciaDTO`, `HorarioFormDTO`...), sin `id` ni `estado`.
+3. Los controladores solo traducen HTTP ↔ servicio. Validaciones y reglas, en el servicio.
+4. Errores: los servicios ya lanzan `IllegalArgumentException` con un mensaje en español. `ApiErrores` la convierte en `400 {"mensaje": "..."}`. Recurso inexistente: `404 {"mensaje": "..."}`.
+5. Fechas y horas en JSON como texto ISO: `"2026-12-14"`, `"09:20:00"`.
+
+### 4.3 Seguridad
+
+Decisión: **HTTP Basic sin sesión**, una sola cadena de seguridad. Es lo más simple que funciona con una app móvil: la app guarda email y contraseña y los manda en cada petición (cabecera `Authorization`).
+
+```java
+@Bean
+SecurityFilterChain seguridad(HttpSecurity http) throws Exception {
+    http.authorizeHttpRequests(a -> a
+            .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()  // si no, un 404 o 500 llega como 403
+            .requestMatchers("/api/admin/**").hasRole("ADMIN")
+            .requestMatchers("/api/profesor/**").hasRole("PROFESOR")
+            .requestMatchers("/api/**").authenticated()
+            .anyRequest().denyAll())
+        .httpBasic(Customizer.withDefaults())
+        .csrf(c -> c.disable())   // sin sesión ni cookies, CSRF no aplica
+        .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
+    return http.build();
+}
+```
+
+Mejora opcional, solo si sobra tiempo: cambiar a token JWT (`POST /api/auth/login` devuelve un token). Para la memoria basta con explicar por qué se eligió Basic y cuál es su límite (sin HTTPS, la contraseña viaja en claro).
+
+### 4.4 Contrato de la API (v1)
+
+Convención: `GET` lista o consulta, `POST` crea o ejecuta una acción, `PUT` modifica, `DELETE` borra. Las acciones de estado (`aceptar`, `cancelar`, `activar`...) son `POST` sobre una subruta con el nombre de la acción.
+
+**Común**
+
+| Método | Ruta | Respuesta |
+|---|---|---|
+| GET | `/api/auth/yo` | `UsuarioDTO {id, nombre, apellidos, email, rol, profesorId}` |
+
+**Zona profesor** (rol `PROFESOR`; siempre sobre el profesor autenticado)
+
+| Método | Ruta | Cuerpo / parámetros | Respuesta |
+|---|---|---|---|
+| GET | `/api/profesor/horario` | | `[HorarioDTO]` |
+| GET | `/api/profesor/guardias` | | `[GuardiaDTO]` (solo `ASIGNADA`) |
+| GET | `/api/profesor/ausencias` | | `[AusenciaDTO]` |
+| POST | `/api/profesor/ausencias` | `{fecha, horaInicio, horaFin, observaciones}` | `201 AusenciaDTO` |
+
+**Zona jefatura: día a día** (rol `ADMIN`)
+
+| Método | Ruta | Cuerpo / parámetros | Respuesta |
+|---|---|---|---|
+| GET | `/api/admin/ausencias` | `?estado=PENDIENTE` (opcional) | `[AusenciaDTO]` |
+| POST | `/api/admin/ausencias` | `{profesorId, fecha, horaInicio, horaFin, observaciones}` | `201 AusenciaDTO` |
+| POST | `/api/admin/ausencias/{id}/aceptar` | | `204` |
+| POST | `/api/admin/ausencias/{id}/rechazar` | | `204` |
+| GET | `/api/admin/guardias` | `?fecha=2026-12-14` (por defecto hoy) | `{coberturasPendientes:[CoberturaDTO], guardias:[GuardiaDTO]}` |
+| GET | `/api/admin/coberturas/{id}/candidatos` | | `[ProfesorDTO]` |
+| POST | `/api/admin/guardias` | `{coberturaId, profesorId}` | `201 GuardiaDTO` |
+| GET | `/api/admin/guardias/{id}/candidatos` | | `[ProfesorDTO]` (para cambiar el profesor) |
+| PUT | `/api/admin/guardias/{id}` | `{profesorId}` | `GuardiaDTO` |
+| POST | `/api/admin/guardias/{id}/cancelar` | | `204` |
+
+**Zona jefatura: datos del centro** (rol `ADMIN`)
+
+| Método | Ruta | Cuerpo / parámetros | Respuesta |
+|---|---|---|---|
+| GET | `/api/admin/profesores` | | `[ProfesorDTO]` (con `email` y `activo`) |
+| GET | `/api/admin/profesores/{id}` | | `ProfesorDTO` |
+| POST | `/api/admin/profesores` | `{nombre, apellidos, email, password}` | `201 ProfesorDTO` |
+| PUT | `/api/admin/profesores/{id}` | `{nombre, apellidos, email, password?}` (vacía = no cambia) | `ProfesorDTO` |
+| POST | `/api/admin/profesores/{id}/activar` · `/desactivar` | | `204` |
+| GET | `/api/admin/grupos` | | `[GrupoDTO]` |
+| POST | `/api/admin/grupos` | `{nombre, etapa}` | `201 GrupoDTO` |
+| PUT | `/api/admin/grupos/{id}` | `{nombre, etapa}` | `GrupoDTO` |
+| POST | `/api/admin/grupos/{id}/activar` · `/desactivar` | | `204` |
+| GET | `/api/admin/horarios` | `?profesorId=` (opcional) | `[HorarioDTO]` |
+| POST | `/api/admin/horarios` | `{profesorId, grupoId, diaSemana, horaInicio, horaFin, materia}` | `201 HorarioDTO` |
+| PUT | `/api/admin/horarios/{id}` | igual que POST | `HorarioDTO` |
+| DELETE | `/api/admin/horarios/{id}` | | `204` |
+| GET | `/api/admin/disponibilidades` | `?profesorId=` (opcional) | `[DisponibilidadDTO]` |
+| POST | `/api/admin/disponibilidades` | `{profesorId, diaSemana, horaInicio, horaFin, tipo}` | `201 DisponibilidadDTO` |
+| PUT | `/api/admin/disponibilidades/{id}` | igual que POST | `DisponibilidadDTO` |
+| DELETE | `/api/admin/disponibilidades/{id}` | | `204` |
+
+DTO de salida previstos: `UsuarioDTO`, `ProfesorDTO {id, nombre, apellidos, email, activo}`, `GrupoDTO {id, nombre, etapa, activo}`, `HorarioDTO {id, profesor, grupo, diaSemana, horaInicio, horaFin, materia}`, `DisponibilidadDTO {id, profesor, diaSemana, horaInicio, horaFin, tipo}`, `AusenciaDTO`, `CoberturaDTO {id, ausenciaId, fecha, grupo, materia, horaInicio, horaFin, estado, profesorAusente}`, `GuardiaDTO {id, estado, profesor, cobertura: CoberturaDTO}`.
+
+Se prueba con **Postman** (o el cliente HTTP de IntelliJ) antes de empezar la pantalla que lo usa. La colección se guarda en `docs/postman/`.
+
+---
+
+## 5. App Android (Kotlin + Jetpack Compose)
+
+### 5.1 Tecnologías
+
+| Pieza | Elección | Por qué |
+|---|---|---|
+| Lenguaje / UI | Kotlin + Jetpack Compose + Material 3 | Lo indicado en la propuesta |
+| Arquitectura | MVVM: `Screen` (Compose) → `ViewModel` → `Repository` → `Api` | Patrón recomendado por Google y fácil de explicar |
+| Red | Retrofit + OkHttp + `converter-kotlinx-serialization` | Estándar; kotlinx.serialization es lo nativo de Kotlin |
+| Estado | `StateFlow` en el ViewModel + `collectAsStateWithLifecycle()` | |
+| Navegación | Navigation Compose | |
+| Sesión | DataStore (Preferences): email, contraseña, rol | Sencillo. No se cifra (proyecto académico; se menciona en limitaciones) |
+| Inyección de dependencias | **Manual**: una clase `AppContainer` creada en `Application` | Evita Hilt y su configuración; es lo que enseñan los codelabs oficiales de Compose |
+| Fechas | `java.time` (minSdk 26) | Coincide con `LocalDate`/`LocalTime` del backend |
+
+Valores del proyecto: `applicationId = com.guardia.app`, `minSdk = 26`, `targetSdk`/`compileSdk` = el último que ofrezca Android Studio.
+
+### 5.2 Estructura de carpetas
+
+```
+android/                              ← proyecto de Android Studio (raíz Gradle)
+├── settings.gradle.kts
+├── build.gradle.kts
+├── gradle/libs.versions.toml         ← versiones de dependencias
+└── app/
+    ├── build.gradle.kts
+    └── src/main/
+        ├── AndroidManifest.xml       ← permiso INTERNET + networkSecurityConfig
+        ├── res/xml/network_security_config.xml   ← permitir http a 10.0.2.2 en desarrollo
+        └── java/com/guardia/app/
+            ├── GuardiaApp.kt                 (Application: crea AppContainer)
+            ├── MainActivity.kt               (setContent { GuardiaTheme { GuardiaNavHost() } })
+            ├── AppContainer.kt               (crea Retrofit, Api, repositorios)
+            ├── data/
+            │   ├── remote/
+            │   │   ├── GuardiaApi.kt         (interfaz Retrofit con los endpoints de 4.4)
+            │   │   ├── AuthInterceptor.kt    (añade la cabecera Basic)
+            │   │   └── dto/                  (data class @Serializable, espejo de los DTO Java)
+            │   ├── SesionRepository.kt       (DataStore)
+            │   ├── AuthRepository.kt
+            │   ├── ProfesorRepository.kt     (zona profesor)
+            │   ├── GuardiasRepository.kt     (jefatura: ausencias, coberturas, guardias)
+            │   └── CentroRepository.kt       (jefatura: profesores, grupos, horarios, disponibilidades)
+            └── ui/
+                ├── theme/                    (Color, Type, Theme: generado por Android Studio)
+                ├── navegacion/               (Rutas.kt, GuardiaNavHost.kt, barras inferiores)
+                ├── comun/                    (UiState.kt, PantallaCargando, MensajeError,
+                │                              SelectorFecha, SelectorHora, SelectorDia, Desplegable...)
+                ├── login/                    (LoginScreen.kt, LoginViewModel.kt)
+                ├── profesor/
+                │   ├── inicio/               (guardias de hoy)
+                │   ├── horario/
+                │   ├── guardias/
+                │   └── ausencias/            (lista + formulario nueva ausencia)
+                └── admin/
+                    ├── ausencias/            (lista por estado, aceptar / rechazar, registrar ausencia)
+                    ├── guardias/             (día: coberturas pendientes y guardias; asignar / cambiar / cancelar)
+                    └── centro/
+                        ├── profesores/       (lista + formulario)
+                        ├── grupos/           (lista + formulario)
+                        ├── horarios/         (lista filtrada por profesor + formulario)
+                        └── disponibilidades/ (lista filtrada por profesor + formulario)
+```
+
+### 5.3 Patrón de cada pantalla
+
+```kotlin
+sealed interface UiState<out T> {
+    data object Cargando : UiState<Nothing>
+    data class Exito<T>(val datos: T) : UiState<T>
+    data class Error(val mensaje: String) : UiState<Nothing>
+}
+
+class MisGuardiasViewModel(private val repo: ProfesorRepository) : ViewModel() {
+    private val _estado = MutableStateFlow<UiState<List<Guardia>>>(UiState.Cargando)
+    val estado = _estado.asStateFlow()
+    init { cargar() }
+    fun cargar() = viewModelScope.launch {
+        _estado.value = UiState.Cargando
+        _estado.value = try { UiState.Exito(repo.misGuardias()) }
+                        catch (e: Exception) { UiState.Error(mensajeDe(e)) }
+    }
+}
+```
+
+- La pantalla (`@Composable`) solo pinta el estado y llama a funciones del ViewModel; no llama a Retrofit.
+- Los repositorios convierten errores HTTP en mensajes legibles (400 → el `mensaje` del backend; 401 → "Usuario o contraseña incorrectos"; sin red → "No se puede conectar con el servidor").
+- Cada lista tiene botón o gesto de "refrescar" (sustituye a las notificaciones push mientras no existan).
+- Los formularios de la gestión del centro siguen todos el mismo esquema: pantalla de lista → botón "+" o pulsar un elemento → pantalla de formulario (sirve para crear y para editar) → guardar y volver. Se hace uno bien (grupos, el más simple) y los demás se copian de él.
+
+### 5.4 Pantallas y navegación
+
+Tras el login, `GET /api/auth/yo` devuelve el rol y la app abre una de dos zonas, cada una con su barra inferior:
+
+| Zona | Pestañas | Acciones |
+|---|---|---|
+| Profesor | Hoy · Horario · Guardias · Ausencias | Nueva ausencia (selector de fecha y horas) |
+| Jefatura | Ausencias · Guardias · Centro | **Ausencias**: filtrar por estado, aceptar/rechazar, registrar una para un profesor. **Guardias**: elegir día, asignar candidato a una cobertura, cambiar profesor, cancelar. **Centro**: menú con Profesores, Grupos, Horarios y Disponibilidades (lista + formulario cada uno) |
+
+Los diseños de referencia están en el Figma del equipo (enlace en la memoria).
+
+### 5.5 Conexión con el backend en desarrollo
+
+- Emulador: `BASE_URL = "http://10.0.2.2:8080/api/"` (10.0.2.2 es el `localhost` del PC visto desde el emulador).
+- Móvil físico: IP del PC en la red local, y el backend escuchando en esa interfaz.
+- La URL se define en `app/build.gradle.kts` con `buildConfigField` para no tenerla repartida por el código.
+
+---
+
+## 6. Repositorio
+
+```
+guardIA/
+├── README.md               cómo arrancar cada parte
+├── docker-compose.yml      MariaDB para desarrollo con los scripts de database/
+├── docs/
+│   ├── arquitectura.md     este documento (compartido backend / app)
+│   ├── plan-backend.md     cómo se construye el backend, por fases
+│   ├── tasks-backend.md    lista de tareas del backend y registro de sesiones
+│   └── postman/            colección de pruebas de la API (fase B1)
+├── database/
+│   ├── 00_usuario.sql      CREATE USER guardia_java_user + GRANT
+│   ├── 01_estructura.sql
+│   ├── 02_datos_iniciales.sql
+│   └── 03_datos_prueba.sql profesores, horarios, disponibilidades y ausencias de ejemplo
+├── backend/                Spring Boot (Maven), solo API REST
+└── android/                (por crear) proyecto Android Studio
+```
+
+### Ramas y commits
+
+- `main`: estable. Se integra por Pull Request en GitHub.
+- `aitor-dev`: rama de trabajo de Aitor, sale de `main`.
+- Etiqueta `panel-web-thymeleaf`: último estado con el panel web, antes de retirarlo.
+- Commits pequeños, en español y en imperativo: "Añade endpoint de mis guardias".
+
+### Convenciones de código
+
+- Nombres de dominio **en español**, como el backend existente: `Ausencia`, `Cobertura`, `listarPorProfesor`, `aceptar`. Los sufijos técnicos se dejan en inglés (`Repository`, `ViewModel`, `Screen`, `DTO`).
+- Java: inyección por constructor (como ya se hace), validaciones en el servicio, no en el controlador.
+- Kotlin: estilo oficial de Android Studio; un archivo por pantalla y su ViewModel en la misma carpeta.
+
+---
+
+## 7. Hoja de ruta
+
+Dos líneas de trabajo **en paralelo**. Cada fase del backend desbloquea las pantallas de la app que la usan, aunque la app puede adelantarse programando contra el contrato (§4.4).
+
+### Backend (Aitor): detalle en [plan-backend.md](plan-backend.md) y [tasks-backend.md](tasks-backend.md)
+
+| Fase | Contenido | Desbloquea en la app |
+|---|---|---|
+| B0 | Puesta en orden (hecha) | |
+| B1 | Base de la API: retirar Thymeleaf, seguridad, errores, datos de prueba, Docker, `GET /api/auth/yo` | A1 (login) |
+| B2 | API zona profesor | A2 |
+| B3 | API jefatura: ausencias y guardias | A3 |
+| B4 | API jefatura: datos del centro | A4 |
+| B5 | Calidad: tests, errores, Postman completo | |
+| B6 | Opcionales: orden de candidatos, asignación automática, estadísticas, JWT, push, despliegue | |
+| B7 | Cierre: material para la memoria | |
+
+### App Android (compañero de equipo)
+
+| Fase | Contenido | Necesita |
+|---|---|---|
+| A0 | Crear el proyecto en `android/` con la plantilla *Empty Activity (Compose)*; dependencias; `AppContainer`; tema; navegación por rol | |
+| A1 | Login contra `/api/auth/yo` y sesión en DataStore | B1 |
+| A2 | Zona profesor: Hoy, Horario, Guardias, Ausencias + nueva ausencia | B2 |
+| A3 | Jefatura día a día: Ausencias (aceptar, rechazar, registrar) y Guardias (asignar, cambiar, cancelar) | B3 |
+| A4 | Jefatura, pestaña Centro: Grupos (plantilla), Profesores, Horarios, Disponibilidades | B4 |
+| A5 | Pulido: errores, estados vacíos, validaciones, iconos | |
+| A6 | Opcionales que tengan parte en la app (estadísticas, push) | B6 |
+
+### Final común
+
+Capturas, README final y apartado 5 de la memoria a partir de este documento.
+
+---
+
+## 8. Pendientes y observaciones del código actual
+
+Detectados al revisar el repositorio (13/12/2026). No bloquean nada salvo que se indique.
+
+- [x] El test y los DTO estaban en el paquete `com.zaintzak.backend` y el `groupId` era `com.zaintzak` → corregido a `com.guardia`. El test de contexto no podía encontrar `BackendApplication` desde el paquete antiguo.
+- [x] El test `contextLoads` necesitaba una BD MariaDB levantada y `GUARDIA_ADMIN_PASSWORD`; sin ellas, `mvnw test` fallaba → eliminado y sustituido por tests unitarios sin BD (B1.8).
+- [x] No había script para crear el usuario `guardia_java_user` de la BD → `database/00_usuario.sql` (B1.2).
+- [x] `02_datos_iniciales.sql` solo tiene grupos; sin profesores, horarios y disponibilidades de prueba no se puede probar el flujo → `03_datos_prueba.sql` (B1.3).
+- [x] Lógica de candidatos para "cambiar guardia" metida en `GuardiaController.editar` (web) → `GuardiaService.buscarCandidatos(coberturaId, guardiaActualId)` (B1.5).
+- [ ] `GuardiaService.listarPorProfesor` devuelve también las guardias `CANCELADA`; en "mis guardias" deberían filtrarse.
+- [ ] `buscarCandidatos` devuelve los candidatos sin ningún orden (B6.a).
+- [ ] Se pueden registrar ausencias en fechas pasadas. Decidir si se permite.
+- [ ] `HorarioService.eliminar` y `DisponibilidadService.eliminar` borran sin comprobar que existe el registro: la API debería responder 404.
+- [ ] `spring.jpa.open-in-view=false`: los DTO deben construirse dentro del servicio o con relaciones ya cargadas. Hoy todas las relaciones son `@ManyToOne`/`@OneToOne` (carga EAGER por defecto), así que no debería fallar.
+
+---
+
+## 9. Estado y registro
+
+- **Backend:** fase en curso y registro detallado en [tasks-backend.md](tasks-backend.md).
+- **App:** pendiente de empezar (A0).
+
+Decisiones de arquitectura:
+
+| Fecha | Decisión |
+|---|---|
+| 2026-12-13 | Todo se hace en la app, también la gestión del centro. Se retira el panel web Thymeleaf y el backend queda como API REST pura. |
+| 2026-12-13 | Seguridad de la API con HTTP Basic sin sesión (JWT queda como opcional). |
+| 2026-12-13 | Reparto: backend y BD → Aitor; app Android → otra persona, en paralelo. |

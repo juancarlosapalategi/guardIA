@@ -1,8 +1,11 @@
 package com.guardia.backend.config;
 
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
@@ -21,43 +24,31 @@ public class SecurityConfig {
 
         http.authorizeHttpRequests(auth -> auth
 
-                .requestMatchers(
-                        "/login",
-                        "/css/**",
-                        "/js/**",
-                        "/img/**"
-                ).permitAll()
+                // Reenvío interno de Spring a /error: sin esto, un 404 o un 500
+                // llegarían al cliente como 403
+                .dispatcherTypeMatchers(DispatcherType.ERROR)
+                .permitAll()
 
-                .requestMatchers("/admin/**")
+                .requestMatchers("/api/admin/**")
                 .hasRole("ADMIN")
 
-                .requestMatchers("/profesor/**")
+                .requestMatchers("/api/profesor/**")
                 .hasRole("PROFESOR")
 
                 .requestMatchers("/api/**")
-                .denyAll()
+                .authenticated()
 
                 .anyRequest()
-                .authenticated()
+                .denyAll()
         );
 
-        http.formLogin(form -> form
-                .loginPage("/login")
-                .loginProcessingUrl("/login")
-                .usernameParameter("email")
-                .passwordParameter("password")
-                .defaultSuccessUrl("/", true)
-                .failureUrl("/login?error")
-                .permitAll()
-        );
+        http.httpBasic(Customizer.withDefaults());
 
-        http.logout(logout -> logout
-                .logoutUrl("/logout")
-                .logoutSuccessUrl("/login?logout")
-                .invalidateHttpSession(true)
-                .deleteCookies("JSESSIONID")
-                .permitAll()
-        );
+        // Sin sesión ni cookies, CSRF no aplica
+        http.csrf(csrf -> csrf.disable());
+
+        http.sessionManagement(session -> session
+                .sessionCreationPolicy(SessionCreationPolicy.STATELESS));
 
         return http.build();
     }

@@ -14,3 +14,16 @@ local.properties
 
 # Respaldo de Git
 .git_respaldo/
+
+# Android / Gradle
+.kotlin/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+google-services.json
+
+# Sistema
+.DS_Store
+Thumbs.db
