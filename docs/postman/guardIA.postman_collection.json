@@ -1,0 +1,130 @@
+{
+  "info": {
+    "name": "guardIA",
+    "description": "Pruebas de la API de guardIA (contrato en docs/arquitectura.md §4.4).\n\nAntes de usarla: en la pestaña Variables de la colección, escribir en adminPassword la contraseña con la que se creó el administrador (GUARDIA_ADMIN_PASSWORD). La BD debe tener los datos de prueba (database/03_datos_prueba.sql).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "adminEmail", "value": "admin@guardia.local" },
+    { "key": "adminPassword", "value": "" },
+    { "key": "profesorEmail", "value": "ana.garcia@guardia.local" },
+    { "key": "profesorPassword", "value": "profesor123" }
+  ],
+  "auth": {
+    "type": "basic",
+    "basic": [
+      { "key": "username", "value": "{{adminEmail}}", "type": "string" },
+      { "key": "password", "value": "{{adminPassword}}", "type": "string" }
+    ]
+  },
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "auth/yo (admin)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/yo"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: es el administrador, sin profesorId', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const yo = pm.response.json();",
+                  "    pm.expect(yo.rol).to.eql('ADMIN');",
+                  "    pm.expect(yo.profesorId).to.be.null;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "auth/yo (profesor)",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                { "key": "username", "value": "{{profesorEmail}}", "type": "string" },
+                { "key": "password", "value": "{{profesorPassword}}", "type": "string" }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/yo"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: es un profesor, con profesorId', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const yo = pm.response.json();",
+                  "    pm.expect(yo.email).to.eql(pm.variables.get('profesorEmail'));",
+                  "    pm.expect(yo.rol).to.eql('PROFESOR');",
+                  "    pm.expect(yo.profesorId).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "auth/yo sin credenciales",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/yo"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401: no autenticado', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "auth/yo con contraseña mala",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                { "key": "username", "value": "{{profesorEmail}}", "type": "string" },
+                { "key": "password", "value": "contraseña-mala", "type": "string" }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/yo"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401: contraseña incorrecta', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
