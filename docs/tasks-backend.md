@@ -14,7 +14,7 @@ Lista de trabajo del backend de guardIA. El cómo y el porqué de cada fase est�
 
 Leyenda: `[ ]` pendiente · `[~]` en curso o a medias · `[x]` hecha
 
-**Fase en curso: B1** (tareas hechas; pendiente de revisión antes de pasar a B2)
+**Fase en curso: B2**
 
 ---
 
@@ -46,7 +46,7 @@ Leyenda: `[ ]` pendiente · `[~]` en curso o a medias · `[x]` hecha
 - [ ] B2.1 DTO de salida: `ProfesorDTO`, `GrupoDTO`, `HorarioDTO`, `AusenciaDTO`, `CoberturaDTO`, `GuardiaDTO` (records con `desde(...)`).
 - [ ] B2.2 `GuardiaService`: método para las guardias `ASIGNADA` de un profesor.
 - [ ] B2.3 `ZonaProfesorController`: `GET /api/profesor/horario`, `/guardias`, `/ausencias`.
-- [ ] B2.4 `NuevaAusenciaDTO` con validación + `POST /api/profesor/ausencias` (201).
+- [ ] B2.4 `NuevaAusenciaDTO` con validación + `POST /api/profesor/ausencias` (201). La `Ausencia` que recibe `AusenciaService.registrar` debe llevar el profesor cargado con `profesorService.buscarPorEmail`, no uno nuevo con solo el id: `registrar` lee `getProfesor().getUsuario().isActivo()` y daría un 500 en vez de un 400.
 - [ ] B2.5 Postman: carpeta Profesor. Hecho cuando: un profesor crea una ausencia y la ve como `PENDIENTE`; el admin recibe 403 en `/api/profesor/**`.
 - [ ] B2.6 Avisar al compañero de Android: **zona profesor disponible**.
 
@@ -76,7 +76,7 @@ Leyenda: `[ ]` pendiente · `[~]` en curso o a medias · `[x]` hecha
 - [ ] B5.4 Test `@WebMvcTest` de seguridad (401 / 403 / 200) con `@MockitoBean`.
 - [ ] B5.5 Decidir si se permiten ausencias en fechas pasadas y aplicarlo.
 - [ ] B5.6 Sustituir `System.out.println` por logger.
-- [ ] B5.7 Repasar los mensajes de error que llegan a la app (claros, en español, sin detalles internos).
+- [ ] B5.7 Repasar los mensajes de error que llegan a la app (claros, en español, sin detalles internos). Los 401 y 403 de Spring Security y el 404 de una ruta inexistente no pasan por `ApiErrores`: llegan con el JSON por defecto de Spring (`timestamp`, `status`, `error`, `path`), sin `mensaje`. Decidir si se unifican o si la app se guía solo por el código HTTP en esos casos.
 
 ## B6. Opcionales
 
@@ -112,3 +112,4 @@ Una línea por sesión: qué se hizo, qué decisiones se tomaron y qué queda a 
 | 2026-12-13 | B1.10 | `UsuarioDTO` y `AuthController` con `GET /api/auth/yo`. Borrados `AusenciaDTO` y `GuardiaDTO` vacíos (B2.1 los crea como `record`). `./mvnw clean test` pasa; probado con `curl` contra una BD temporal (admin y profesora 200; sin credenciales y contraseña mala 401). Falta la prueba en Postman, con la colección de B1.11. Siguiente: B1.11. |
 | 2026-12-13 | B1.11 | `docs/postman/guardIA.postman_collection.json`: Basic del admin a nivel de colección (`adminPassword` se rellena en Postman, no va a git) y carpeta Auth con `auth/yo` como admin, profesora, sin credenciales y con contraseña mala. Las 4 pasan con `newman` contra una BD temporal; falta importarla en la app Postman. Siguiente: B1.12. |
 | 2026-12-13 | B1.12 | README: usuarios de prueba, cómo probar la API y conexión desde la app. `aitor-dev` subida (PR #1) y aviso de «login disponible» enviado al compañero de Android. Todas las tareas de B1 están hechas; siguiente: revisar la fase antes de empezar B2. |
+| 2026-12-13 | Revisión B1 | Fase cerrada. `./mvnw clean test` pasa sin BD; `auth/yo` comprobado desde cero contra una BD temporal (`00`→`03`): admin y profesora 200, sin credenciales y contraseña mala 401, 403 cruzado entre zonas, sin cookie de sesión. Anotado en B2.4 cargar el profesor con `buscarPorEmail` y en B5.7 que los 401/403/404 de Spring no llevan `mensaje`. Siguiente: B2.1. |
