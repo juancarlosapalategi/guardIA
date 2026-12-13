@@ -411,10 +411,10 @@ Capturas, README final y apartado 5 de la memoria a partir de este documento.
 Detectados al revisar el repositorio (13/12/2026). No bloquean nada salvo que se indique.
 
 - [x] El test y los DTO estaban en el paquete `com.zaintzak.backend` y el `groupId` era `com.zaintzak` → corregido a `com.guardia`. El test de contexto no podía encontrar `BackendApplication` desde el paquete antiguo.
-- [ ] El test `contextLoads` necesita una BD MariaDB levantada y `GUARDIA_ADMIN_PASSWORD`; sin ellas, `mvnw test` falla. Opciones: ejecutarlo solo con la BD arrancada o usar `-DskipTests` (B1).
+- [x] El test `contextLoads` necesitaba una BD MariaDB levantada y `GUARDIA_ADMIN_PASSWORD`; sin ellas, `mvnw test` fallaba → eliminado y sustituido por tests unitarios sin BD (B1.8).
 - [x] No había script para crear el usuario `guardia_java_user` de la BD → `database/00_usuario.sql` (B1.2).
 - [x] `02_datos_iniciales.sql` solo tiene grupos; sin profesores, horarios y disponibilidades de prueba no se puede probar el flujo → `03_datos_prueba.sql` (B1.3).
-- [ ] Lógica de candidatos para "cambiar guardia" metida en `GuardiaController.editar` (web): pasar al servicio antes de retirar el controlador (B1).
+- [x] Lógica de candidatos para "cambiar guardia" metida en `GuardiaController.editar` (web) → `GuardiaService.buscarCandidatos(coberturaId, guardiaActualId)` (B1.5).
 - [ ] `GuardiaService.listarPorProfesor` devuelve también las guardias `CANCELADA`; en "mis guardias" deberían filtrarse.
 - [ ] `buscarCandidatos` devuelve los candidatos sin ningún orden (B6.a).
 - [ ] Se pueden registrar ausencias en fechas pasadas. Decidir si se permite.
