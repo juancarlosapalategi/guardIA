@@ -37,7 +37,7 @@ Leyenda: `[ ]` pendiente · `[~]` en curso o a medias · `[x]` hecha
 - [x] B1.7 Nueva `SecurityConfig`: HTTP Basic, sin sesión, sin CSRF, reglas por rol (arquitectura.md §4.3).
 - [x] B1.8 Tests: eliminar `contextLoads`; añadir un primer test unitario con Mockito. Hecho cuando: `./mvnw test` pasa sin BD.
 - [x] B1.9 `exception/NoEncontradoException` y `controller/ApiErrores` (400, 404, validación, JSON mal formado → `{"mensaje": ...}`).
-- [ ] B1.10 `dto/UsuarioDTO` + `controller/AuthController` con `GET /api/auth/yo`. Borrar los `AusenciaDTO`/`GuardiaDTO` vacíos o rellenarlos en B2. Hecho cuando: 200 con admin y con un profesor (con `profesorId`), 401 sin credenciales o con contraseña mala.
+- [x] B1.10 `dto/UsuarioDTO` + `controller/AuthController` con `GET /api/auth/yo`. Borrar los `AusenciaDTO`/`GuardiaDTO` vacíos o rellenarlos en B2. Hecho cuando: 200 con admin y con un profesor (con `profesorId`), 401 sin credenciales o con contraseña mala.
 - [ ] B1.11 Colección Postman en `docs/postman/` con `baseUrl` y auth Basic a nivel de colección; petición `auth/yo`.
 - [ ] B1.12 README: cómo levantar BD (Docker o manual), variables de entorno, usuarios de prueba. Avisar al compañero de Android: **login disponible**.
 
@@ -109,3 +109,4 @@ Una línea por sesión: qué se hizo, qué decisiones se tomaron y qué queda a 
 | 2026-12-13 | B1.7 | `SecurityConfig` nueva: HTTP Basic, sin sesión ni CSRF, reglas por rol. Se permite el reenvío interno a `/error`; sin eso un 404 llegaba como 403 (añadido a arquitectura.md §4.3). Compila y probada con `curl` contra una BD temporal (401, 403, 404, usuario desactivado, sin cookies). Siguiente: B1.8. |
 | 2026-12-13 | B1.8 | Eliminado `contextLoads` (necesitaba MariaDB). Primer test unitario con Mockito: `HorarioServiceTest` (solape de clases del profesor y clases consecutivas, a través de `guardar`). `./mvnw clean test` pasa. Siguiente: B1.9. |
 | 2026-12-13 | B1.9 | `NoEncontradoException`, `ErrorDTO` y `ApiErrores`. Añadido sobre el plan: un parámetro de URL con otro tipo (`?fecha=abc`) también da 400 con `mensaje`. Probado con un test temporal de MockMvc, ya borrado. Siguiente: B1.10. |
+| 2026-12-13 | B1.10 | `UsuarioDTO` y `AuthController` con `GET /api/auth/yo`. Borrados `AusenciaDTO` y `GuardiaDTO` vacíos (B2.1 los crea como `record`). `./mvnw clean test` pasa; probado con `curl` contra una BD temporal (admin y profesora 200; sin credenciales y contraseña mala 401). Falta la prueba en Postman, con la colección de B1.11. Siguiente: B1.11. |
