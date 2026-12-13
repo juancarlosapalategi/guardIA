@@ -8,11 +8,11 @@
         <version>4.2.0</version>
         <relativePath/> <!-- lookup parent from repository -->
     </parent>
-    <groupId>com.zaintzak</groupId>
+    <groupId>com.guardia</groupId>
     <artifactId>backend</artifactId>
     <version>0.0.1-SNAPSHOT</version>
-    <name>backend</name>
-    <description>backend</description>
+    <name>guardia-backend</name>
+    <description>Backend de guardIA: API REST y panel web de gestión de guardias docentes</description>
     <url/>
     <licenses>
         <license/>

@@ -1,4 +1,4 @@
-package com.zaintzak.backend.dto;
+package com.guardia.backend.dto;
 
 public class AusenciaDTO {
 }
