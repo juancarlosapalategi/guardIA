@@ -62,9 +62,9 @@ public class AusenciaController {
             Profesor profesor =
                     profesorService.buscarPorId(profesorId);
 
-            if (profesor == null || !profesor.getUsuario().isActivo()) {
+            if (profesor == null) {
                 throw new IllegalArgumentException(
-                        "Profesor no disponible");
+                        "Profesor no encontrado");
             }
 
             Ausencia ausencia = new Ausencia();
@@ -170,7 +170,7 @@ public class AusenciaController {
         Profesor profesor =
                 profesorService.buscarPorEmail(principal.getName());
 
-        if (profesor == null || !profesor.getUsuario().isActivo()) {
+        if (profesor == null) {
             return "redirect:/profesor/inicio";
         }
 

@@ -32,7 +32,7 @@ Leyenda: `[ ]` pendiente · `[~]` en curso o a medias · `[x]` hecha
 - [x] B1.2 `database/00_usuario.sql`: crear `guardia_java_user` con contraseña de desarrollo y permisos sobre `guardia_java`. Hecho cuando: ejecutando `00` → `01` → `02` en una BD vacía, el backend conecta.
 - [x] B1.3 `database/03_datos_prueba.sql`: 6–8 profesores con contraseña común (hash BCrypt, contraseña en claro en un comentario), horarios L–V, disponibilidades con 2–3 candidatos por franja, una ausencia pendiente y otra aceptada con coberturas. Hecho cuando: el script se ejecuta sin errores sobre `01` + `02`, y con la API de B3 cada cobertura tiene al menos un candidato.
 - [x] B1.4 `docker-compose.yml` en la raíz con MariaDB que ejecute `database/*.sql` al iniciarse. Documentar en el README. Hecho cuando: `docker compose up -d` deja la BD lista para el backend.
-- [ ] B1.5 Mover a `GuardiaService.buscarCandidatos(coberturaId, guardiaActualId)` la lógica de candidatos de `GuardiaController.editar`. Revisar los demás controladores web por si tienen lógica que deba ir al servicio.
+- [x] B1.5 Mover a `GuardiaService.buscarCandidatos(coberturaId, guardiaActualId)` la lógica de candidatos de `GuardiaController.editar`. Revisar los demás controladores web por si tienen lógica que deba ir al servicio.
 - [ ] B1.6 Retirar Thymeleaf: borrar `controller/*` web, `templates/`, `static/`, las 3 dependencias del `pom.xml` y `spring.thymeleaf.cache`. Hecho cuando: `./mvnw -DskipTests package` compila.
 - [ ] B1.7 Nueva `SecurityConfig`: HTTP Basic, sin sesión, sin CSRF, reglas por rol (arquitectura.md §4.3).
 - [ ] B1.8 Tests: eliminar `contextLoads`; añadir un primer test unitario con Mockito. Hecho cuando: `./mvnw test` pasa sin BD.
@@ -54,17 +54,17 @@ Leyenda: `[ ]` pendiente · `[~]` en curso o a medias · `[x]` hecha
 
 - [ ] B3.1 `AusenciaController`: `GET /api/admin/ausencias?estado=`, `POST` (registrar para un profesor), `POST /{id}/aceptar`, `POST /{id}/rechazar`.
 - [ ] B3.2 `GuardiasDelDiaDTO` + `GET /api/admin/guardias?fecha=` (por defecto hoy).
-- [ ] B3.3 `GET /api/admin/coberturas/{id}/candidatos` y `GET /api/admin/guardias/{id}/candidatos`. Comprobar también que cada cobertura de `03_datos_prueba.sql` tiene al menos un candidato (criterio pendiente de B1.3; con SQL ya se comprobó).
+- [ ] B3.3 `GET /api/admin/coberturas/{id}/candidatos` y `GET /api/admin/guardias/{id}/candidatos`. Comprobar también que cada cobertura de `03_datos_prueba.sql` tiene al menos un candidato (criterio pendiente de B1.3; con SQL ya se comprobó). Decidir si `buscarCandidatos` rechaza una cobertura que no está `PENDIENTE` o una guardia que no está `ASIGNADA`: el panel web lo comprobaba en el controlador y se pierde en B1.6 (`asignar` y `modificar` sí lo validan al guardar).
 - [ ] B3.4 `POST /api/admin/guardias` (asignar), `PUT /api/admin/guardias/{id}` (cambiar profesor), `POST /api/admin/guardias/{id}/cancelar`.
 - [ ] B3.5 Postman: carpeta Jefatura con el flujo completo. Hecho cuando: ausencia → aceptar → coberturas → candidatos → asignar → el sustituto la ve → cancelar → vuelve a pendiente.
 - [ ] B3.6 Avisar al compañero de Android: **ausencias y guardias de jefatura disponibles**.
 
 ## B4. API jefatura: datos del centro
 
-- [ ] B4.1 Grupos: `GrupoFormDTO` + `GrupoController` (listar, crear, editar, activar, desactivar). Sirve de plantilla para los demás.
+- [ ] B4.1 Grupos: `GrupoFormDTO` + `GrupoController` (listar, crear, editar, activar, desactivar). Sirve de plantilla para los demás. `activar`/`desactivar` de `GrupoService` y `ProfesorService` ignoran un id inexistente: deben dar 404.
 - [ ] B4.2 Profesores: `ProfesorFormDTO` + `ProfesorController` (listar, ver, crear, editar con contraseña opcional, activar, desactivar). La respuesta nunca incluye la contraseña.
-- [ ] B4.3 Horarios: `HorarioFormDTO` + `HorarioController` (listar con `?profesorId=`, crear, editar, borrar con 404 si no existe).
-- [ ] B4.4 Disponibilidades: `DisponibilidadFormDTO` + `DisponibilidadController` (igual que horarios).
+- [ ] B4.3 Horarios: `HorarioFormDTO` + `HorarioController` (listar con `?profesorId=`, crear, editar, borrar con 404 si no existe). Buscar profesor y grupo por id y montar la entidad pasa al servicio (hoy lo hace `HorarioController.guardar`), como en `GrupoService.crear`.
+- [ ] B4.4 Disponibilidades: `DisponibilidadFormDTO` + `DisponibilidadController` (igual que horarios, también el montaje de la entidad en el servicio).
 - [ ] B4.5 Postman: carpeta Centro. Hecho cuando: desde una BD sin datos de prueba se monta un centro mínimo solo por API y el flujo de B3 funciona.
 - [ ] B4.6 Avisar al compañero de Android: **gestión del centro disponible**.
 
@@ -104,3 +104,4 @@ Una línea por sesión: qué se hizo, qué decisiones se tomaron y qué queda a 
 | 2026-12-13 | B0.1–B0.5 | Decidido: todo en la app y retirar Thymeleaf; el backend pasa a ser solo API. La app la desarrolla otra persona en paralelo; el backend es de Aitor. |
 | 2026-12-13 | B1.1–B1.3 | Etiqueta `panel-web-thymeleaf` sobre `8810cef` (solo local, sin subir). BD de desarrollo: `00_usuario.sql` (contraseña `guardia_dev`) y `03_datos_prueba.sql` (profesores con `profesor123`, ausencias en fechas relativas), probados en MariaDB 11. Los candidatos se comprobaron con SQL; falta hacerlo con la API (B3.3). Siguiente: B1.4. |
 | 2026-12-13 | B1.4 | `docker-compose.yml` con MariaDB 11, puerto 3306 solo en `127.0.0.1`, volumen `datos` y healthcheck (`up -d --wait`). Comprobado desde cero: se ejecutan `00`–`03`, tildes correctas y el backend arranca y valida el esquema. Siguiente: B1.5. |
+| 2026-12-13 | B1.5 | `GuardiaService.buscarCandidatos(coberturaId, guardiaActualId)` sustituye al bucle de `GuardiaController.editar`; la comprobación de profesor activo pasa a `AusenciaService.registrar`. Revisados los demás controladores: lo que queda es montaje de entidades y comprobaciones de navegación; anotado en B3.3, B4.1, B4.3 y B4.4. Compila; sin probar en ejecución (el panel se retira en B1.6). Siguiente: B1.6. |

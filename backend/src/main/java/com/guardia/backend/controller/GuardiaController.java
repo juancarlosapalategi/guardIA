@@ -14,8 +14,6 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.security.Principal;
 import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.List;
 
 @Controller
 public class GuardiaController {
@@ -76,7 +74,7 @@ public class GuardiaController {
 
         model.addAttribute(
                 "candidatos",
-                guardiaService.buscarCandidatos(coberturaId));
+                guardiaService.buscarCandidatos(coberturaId, null));
 
         return "admin/guardia-form";
     }
@@ -120,23 +118,13 @@ public class GuardiaController {
             return "redirect:/admin/guardias";
         }
 
-        List<Profesor> candidatos = new ArrayList<>();
-
-        List<Profesor> profesores =
-                profesorService.listarActivos();
-
-        for (Profesor profesor : profesores) {
-
-            if (guardiaService.puedeRealizarGuardia(
-                    profesor, guardia.getCobertura(), id)) {
-
-                candidatos.add(profesor);
-            }
-        }
-
         model.addAttribute("guardia", guardia);
         model.addAttribute("cobertura", guardia.getCobertura());
-        model.addAttribute("candidatos", candidatos);
+
+        model.addAttribute(
+                "candidatos",
+                guardiaService.buscarCandidatos(
+                        guardia.getCobertura().getId(), id));
 
         return "admin/guardia-form";
     }

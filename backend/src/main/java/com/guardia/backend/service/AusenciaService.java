@@ -60,6 +60,11 @@ public class AusenciaService {
                     "Selecciona un profesor");
         }
 
+        if (!ausencia.getProfesor().getUsuario().isActivo()) {
+            throw new IllegalArgumentException(
+                    "El profesor no está activo");
+        }
+
         if (ausencia.getFecha() == null) {
             throw new IllegalArgumentException(
                     "Selecciona una fecha");
