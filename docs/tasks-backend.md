@@ -31,7 +31,7 @@ Leyenda: `[ ]` pendiente · `[~]` en curso o a medias · `[x]` hecha
 - [x] B1.1 Crear la etiqueta `panel-web-thymeleaf` sobre `8810cef` (y subirla a GitHub cuando lo decida el usuario).
 - [x] B1.2 `database/00_usuario.sql`: crear `guardia_java_user` con contraseña de desarrollo y permisos sobre `guardia_java`. Hecho cuando: ejecutando `00` → `01` → `02` en una BD vacía, el backend conecta.
 - [x] B1.3 `database/03_datos_prueba.sql`: 6–8 profesores con contraseña común (hash BCrypt, contraseña en claro en un comentario), horarios L–V, disponibilidades con 2–3 candidatos por franja, una ausencia pendiente y otra aceptada con coberturas. Hecho cuando: el script se ejecuta sin errores sobre `01` + `02`, y con la API de B3 cada cobertura tiene al menos un candidato.
-- [ ] B1.4 `docker-compose.yml` en la raíz con MariaDB que ejecute `database/*.sql` al iniciarse. Documentar en el README. Hecho cuando: `docker compose up -d` deja la BD lista para el backend.
+- [x] B1.4 `docker-compose.yml` en la raíz con MariaDB que ejecute `database/*.sql` al iniciarse. Documentar en el README. Hecho cuando: `docker compose up -d` deja la BD lista para el backend.
 - [ ] B1.5 Mover a `GuardiaService.buscarCandidatos(coberturaId, guardiaActualId)` la lógica de candidatos de `GuardiaController.editar`. Revisar los demás controladores web por si tienen lógica que deba ir al servicio.
 - [ ] B1.6 Retirar Thymeleaf: borrar `controller/*` web, `templates/`, `static/`, las 3 dependencias del `pom.xml` y `spring.thymeleaf.cache`. Hecho cuando: `./mvnw -DskipTests package` compila.
 - [ ] B1.7 Nueva `SecurityConfig`: HTTP Basic, sin sesión, sin CSRF, reglas por rol (arquitectura.md §4.3).
@@ -103,3 +103,4 @@ Una línea por sesión: qué se hizo, qué decisiones se tomaron y qué queda a 
 |---|---|---|
 | 2026-12-13 | B0.1–B0.5 | Decidido: todo en la app y retirar Thymeleaf; el backend pasa a ser solo API. La app la desarrolla otra persona en paralelo; el backend es de Aitor. |
 | 2026-12-13 | B1.1–B1.3 | Etiqueta `panel-web-thymeleaf` sobre `8810cef` (solo local, sin subir). BD de desarrollo: `00_usuario.sql` (contraseña `guardia_dev`) y `03_datos_prueba.sql` (profesores con `profesor123`, ausencias en fechas relativas), probados en MariaDB 11. Los candidatos se comprobaron con SQL; falta hacerlo con la API (B3.3). Siguiente: B1.4. |
+| 2026-12-13 | B1.4 | `docker-compose.yml` con MariaDB 11, puerto 3306 solo en `127.0.0.1`, volumen `datos` y healthcheck (`up -d --wait`). Comprobado desde cero: se ejecutan `00`–`03`, tildes correctas y el backend arranca y valida el esquema. Siguiente: B1.5. |

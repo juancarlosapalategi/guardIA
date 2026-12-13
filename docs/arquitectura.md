@@ -340,7 +340,7 @@ Los diseños de referencia están en el Figma del equipo (enlace en la memoria).
 ```
 guardIA/
 ├── README.md               cómo arrancar cada parte
-├── docker-compose.yml      (por crear) MariaDB para desarrollo con los scripts de database/
+├── docker-compose.yml      MariaDB para desarrollo con los scripts de database/
 ├── docs/
 │   ├── arquitectura.md     este documento (compartido backend / app)
 │   ├── plan-backend.md     cómo se construye el backend, por fases

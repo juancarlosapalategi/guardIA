@@ -15,20 +15,44 @@ Autores: Aitor Serrano De la Fuente, Juan Carlos Apalategui Menéndez, Sofía Fe
 
 ### 1. Base de datos
 
-Con MariaDB arrancado, ejecutar en orden los scripts de `database/`. Crean la base `guardia_java`. El usuario `guardia_java_user` debe existir y tener permisos sobre ella.
+Los scripts de [`database/`](database/) crean la base `guardia_java`, el usuario `guardia_java_user` (contraseña de desarrollo: `guardia_dev`) y datos de prueba.
+
+**Con Docker** (recomendado; no hace falta instalar MariaDB), desde la raíz del repositorio:
+
+```bash
+docker compose up -d --wait   # levanta MariaDB y espera a que esté lista
+docker compose down           # la para; los datos se conservan
+docker compose down -v        # la para y BORRA los datos
+```
+
+- Los scripts solo se ejecutan la primera vez. Si cambian, o para recuperar los datos de prueba iniciales: `docker compose down -v` y volver a levantar.
+- Usa el puerto 3306: antes hay que parar cualquier MariaDB o MySQL instalado en el equipo.
+
+**Sin Docker:** con MariaDB arrancado, ejecutar como administrador los scripts `00` a `03` de `database/`, en orden.
 
 ### 2. Backend
 
 Requiere JDK 17 o superior.
 
+En Linux, macOS o Git Bash:
+
 ```bash
-export GUARDIA_DB_PASSWORD=...      # contraseña de guardia_java_user
+export GUARDIA_DB_PASSWORD=guardia_dev
 export GUARDIA_ADMIN_PASSWORD=...   # solo la primera vez: crea admin@guardia.local
 cd backend
 ./mvnw spring-boot:run
 ```
 
-API en http://localhost:8080/api. Usuario inicial de jefatura: `admin@guardia.local`.
+En PowerShell:
+
+```powershell
+$env:GUARDIA_DB_PASSWORD = "guardia_dev"
+$env:GUARDIA_ADMIN_PASSWORD = "..."   # solo la primera vez: crea admin@guardia.local
+cd backend
+.\mvnw.cmd spring-boot:run
+```
+
+API en http://localhost:8080/api. Usuario inicial de jefatura: `admin@guardia.local`. Si se borran los datos de la base, hay que volver a indicar `GUARDIA_ADMIN_PASSWORD`.
 
 ### 3. App Android
 
