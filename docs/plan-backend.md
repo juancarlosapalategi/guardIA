@@ -48,7 +48,7 @@ Rama `aitor-dev`, renombrado Zaintzak → guardIA, documentación inicial.
 
 La fase más importante: deja montado todo lo que las demás fases reutilizan. Orden recomendado:
 
-**1. Guardar el panel web antes de quitarlo.** Etiqueta git `panel-web-thymeleaf` sobre el commit `d93efd4` (el último con la web). Así el código se puede consultar siempre con `git checkout panel-web-thymeleaf`.
+**1. Guardar el panel web antes de quitarlo.** Etiqueta git `panel-web-thymeleaf` sobre el commit `8810cef` (el último con la web, ya con los paquetes renombrados a guardIA; `d93efd4` también la tiene, pero con los nombres antiguos). Así el código se puede consultar siempre con `git checkout panel-web-thymeleaf`.
 
 **2. Base de datos para desarrollo.**
 - `database/00_usuario.sql`: `CREATE USER IF NOT EXISTS 'guardia_java_user'@'%' IDENTIFIED BY '...'` + `GRANT ALL PRIVILEGES ON guardia_java.*`. La contraseña es solo de desarrollo y se documenta en el README.

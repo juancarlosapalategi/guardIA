@@ -28,9 +28,9 @@ Leyenda: `[ ]` pendiente · `[~]` en curso o a medias · `[x]` hecha
 
 ## B1. Base de la API
 
-- [ ] B1.1 Crear la etiqueta `panel-web-thymeleaf` sobre `d93efd4` (y subirla a GitHub cuando lo decida el usuario).
-- [ ] B1.2 `database/00_usuario.sql`: crear `guardia_java_user` con contraseña de desarrollo y permisos sobre `guardia_java`. Hecho cuando: ejecutando `00` → `01` → `02` en una BD vacía, el backend conecta.
-- [ ] B1.3 `database/03_datos_prueba.sql`: 6–8 profesores con contraseña común (hash BCrypt, contraseña en claro en un comentario), horarios L–V, disponibilidades con 2–3 candidatos por franja, una ausencia pendiente y otra aceptada con coberturas. Hecho cuando: el script se ejecuta sin errores sobre `01` + `02`, y con la API de B3 cada cobertura tiene al menos un candidato.
+- [x] B1.1 Crear la etiqueta `panel-web-thymeleaf` sobre `8810cef` (y subirla a GitHub cuando lo decida el usuario).
+- [x] B1.2 `database/00_usuario.sql`: crear `guardia_java_user` con contraseña de desarrollo y permisos sobre `guardia_java`. Hecho cuando: ejecutando `00` → `01` → `02` en una BD vacía, el backend conecta.
+- [x] B1.3 `database/03_datos_prueba.sql`: 6–8 profesores con contraseña común (hash BCrypt, contraseña en claro en un comentario), horarios L–V, disponibilidades con 2–3 candidatos por franja, una ausencia pendiente y otra aceptada con coberturas. Hecho cuando: el script se ejecuta sin errores sobre `01` + `02`, y con la API de B3 cada cobertura tiene al menos un candidato.
 - [ ] B1.4 `docker-compose.yml` en la raíz con MariaDB que ejecute `database/*.sql` al iniciarse. Documentar en el README. Hecho cuando: `docker compose up -d` deja la BD lista para el backend.
 - [ ] B1.5 Mover a `GuardiaService.buscarCandidatos(coberturaId, guardiaActualId)` la lógica de candidatos de `GuardiaController.editar`. Revisar los demás controladores web por si tienen lógica que deba ir al servicio.
 - [ ] B1.6 Retirar Thymeleaf: borrar `controller/*` web, `templates/`, `static/`, las 3 dependencias del `pom.xml` y `spring.thymeleaf.cache`. Hecho cuando: `./mvnw -DskipTests package` compila.
@@ -54,7 +54,7 @@ Leyenda: `[ ]` pendiente · `[~]` en curso o a medias · `[x]` hecha
 
 - [ ] B3.1 `AusenciaController`: `GET /api/admin/ausencias?estado=`, `POST` (registrar para un profesor), `POST /{id}/aceptar`, `POST /{id}/rechazar`.
 - [ ] B3.2 `GuardiasDelDiaDTO` + `GET /api/admin/guardias?fecha=` (por defecto hoy).
-- [ ] B3.3 `GET /api/admin/coberturas/{id}/candidatos` y `GET /api/admin/guardias/{id}/candidatos`.
+- [ ] B3.3 `GET /api/admin/coberturas/{id}/candidatos` y `GET /api/admin/guardias/{id}/candidatos`. Comprobar también que cada cobertura de `03_datos_prueba.sql` tiene al menos un candidato (criterio pendiente de B1.3; con SQL ya se comprobó).
 - [ ] B3.4 `POST /api/admin/guardias` (asignar), `PUT /api/admin/guardias/{id}` (cambiar profesor), `POST /api/admin/guardias/{id}/cancelar`.
 - [ ] B3.5 Postman: carpeta Jefatura con el flujo completo. Hecho cuando: ausencia → aceptar → coberturas → candidatos → asignar → el sustituto la ve → cancelar → vuelve a pendiente.
 - [ ] B3.6 Avisar al compañero de Android: **ausencias y guardias de jefatura disponibles**.
@@ -102,3 +102,4 @@ Una línea por sesión: qué se hizo, qué decisiones se tomaron y qué queda a 
 | Fecha | Tareas | Notas |
 |---|---|---|
 | 2026-12-13 | B0.1–B0.5 | Decidido: todo en la app y retirar Thymeleaf; el backend pasa a ser solo API. La app la desarrolla otra persona en paralelo; el backend es de Aitor. |
+| 2026-12-13 | B1.1–B1.3 | Etiqueta `panel-web-thymeleaf` sobre `8810cef` (solo local, sin subir). BD de desarrollo: `00_usuario.sql` (contraseña `guardia_dev`) y `03_datos_prueba.sql` (profesores con `profesor123`, ausencias en fechas relativas), probados en MariaDB 11. Los candidatos se comprobaron con SQL; falta hacerlo con la API (B3.3). Siguiente: B1.4. |
