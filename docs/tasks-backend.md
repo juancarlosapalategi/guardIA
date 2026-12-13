@@ -39,7 +39,7 @@ Leyenda: `[ ]` pendiente · `[~]` en curso o a medias · `[x]` hecha
 - [x] B1.9 `exception/NoEncontradoException` y `controller/ApiErrores` (400, 404, validación, JSON mal formado → `{"mensaje": ...}`).
 - [x] B1.10 `dto/UsuarioDTO` + `controller/AuthController` con `GET /api/auth/yo`. Borrar los `AusenciaDTO`/`GuardiaDTO` vacíos o rellenarlos en B2. Hecho cuando: 200 con admin y con un profesor (con `profesorId`), 401 sin credenciales o con contraseña mala.
 - [x] B1.11 Colección Postman en `docs/postman/` con `baseUrl` y auth Basic a nivel de colección; petición `auth/yo`.
-- [ ] B1.12 README: cómo levantar BD (Docker o manual), variables de entorno, usuarios de prueba. Avisar al compañero de Android: **login disponible**.
+- [~] B1.12 README: cómo levantar BD (Docker o manual), variables de entorno, usuarios de prueba. Avisar al compañero de Android: **login disponible**.
 
 ## B2. API zona profesor
 
@@ -111,3 +111,4 @@ Una línea por sesión: qué se hizo, qué decisiones se tomaron y qué queda a 
 | 2026-12-13 | B1.9 | `NoEncontradoException`, `ErrorDTO` y `ApiErrores`. Añadido sobre el plan: un parámetro de URL con otro tipo (`?fecha=abc`) también da 400 con `mensaje`. Probado con un test temporal de MockMvc, ya borrado. Siguiente: B1.10. |
 | 2026-12-13 | B1.10 | `UsuarioDTO` y `AuthController` con `GET /api/auth/yo`. Borrados `AusenciaDTO` y `GuardiaDTO` vacíos (B2.1 los crea como `record`). `./mvnw clean test` pasa; probado con `curl` contra una BD temporal (admin y profesora 200; sin credenciales y contraseña mala 401). Falta la prueba en Postman, con la colección de B1.11. Siguiente: B1.11. |
 | 2026-12-13 | B1.11 | `docs/postman/guardIA.postman_collection.json`: Basic del admin a nivel de colección (`adminPassword` se rellena en Postman, no va a git) y carpeta Auth con `auth/yo` como admin, profesora, sin credenciales y con contraseña mala. Las 4 pasan con `newman` contra una BD temporal; falta importarla en la app Postman. Siguiente: B1.12. |
+| 2026-12-13 | B1.12 | README: usuarios de prueba, cómo probar la API y conexión desde la app. Falta subir `aitor-dev` y enviar al compañero de Android el aviso de que el login está disponible. |

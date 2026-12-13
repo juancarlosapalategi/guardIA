@@ -52,8 +52,34 @@ cd backend
 .\mvnw.cmd spring-boot:run
 ```
 
-API en http://localhost:8080/api. Usuario inicial de jefatura: `admin@guardia.local`. Si se borran los datos de la base, hay que volver a indicar `GUARDIA_ADMIN_PASSWORD`.
+API en http://localhost:8080/api.
+
+### Usuarios de prueba
+
+| Rol | Email | Contraseña |
+|---|---|---|
+| Jefatura (`ADMIN`) | `admin@guardia.local` | La indicada en `GUARDIA_ADMIN_PASSWORD` la primera vez |
+| Profesorado (`PROFESOR`) | `ana.garcia@guardia.local`<br>`javier.martin@guardia.local`<br>`laura.sanchez@guardia.local`<br>`david.fernandez@guardia.local`<br>`marta.romero@guardia.local`<br>`pablo.navarro@guardia.local`<br>`elena.jimenez@guardia.local`<br>`sergio.alvarez@guardia.local` | `profesor123` |
+
+El administrador lo crea el backend al arrancar; el profesorado viene de [`database/03_datos_prueba.sql`](database/03_datos_prueba.sql). Si se borran los datos de la base, hay que volver a indicar `GUARDIA_ADMIN_PASSWORD`.
+
+### Probar la API
+
+Con el backend arrancado (en PowerShell, `curl.exe` en lugar de `curl`):
+
+```bash
+curl -u ana.garcia@guardia.local:profesor123 http://localhost:8080/api/auth/yo
+```
+
+Debe devolver los datos de la profesora, con `"rol":"PROFESOR"` y su `profesorId`.
+
+También hay una colección de Postman en [`docs/postman/`](docs/postman/): importarla y, en la pestaña *Variables* de la colección, escribir la contraseña del administrador en `adminPassword`.
 
 ### 3. App Android
 
-Pendiente (fases A0–A6 de la [hoja de ruta](docs/arquitectura.md#7-hoja-de-ruta)).
+Pendiente (fases A0–A6 de la [hoja de ruta](docs/arquitectura.md#7-hoja-de-ruta)). Para conectarla con el backend en desarrollo:
+
+- Desde el emulador: `http://10.0.2.2:8080/api/`.
+- Desde un móvil en la misma red: `http://<IP del PC>:8080/api/` (puede hacer falta abrir el puerto 8080 en el firewall).
+- Es HTTP sin cifrar, que Android bloquea por defecto: hay que permitirlo en `network_security_config.xml` ([estructura de la app](docs/arquitectura.md#52-estructura-de-carpetas)).
+- Los endpoints y sus respuestas están en el [contrato de la API](docs/arquitectura.md#44-contrato-de-la-api-v1).
