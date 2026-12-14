@@ -84,7 +84,7 @@ cd android
 .\gradlew.bat assembleDebug
 ```
 
-Para ejecutarla en un emulador, créalo desde Device Manager en Android Studio y pulsa **Run**. La pantalla inicial es un esqueleto; las fases A0–A6 de la [hoja de ruta](docs/arquitectura.md#7-hoja-de-ruta) describen el desarrollo pendiente.
+Para ejecutarla en un emulador, créalo desde Device Manager en Android Studio, inicia el backend y pulsa **Run**. El login consulta `GET /api/auth/yo` con HTTP Basic; la app usa `http://10.0.2.2:8080/api/` desde el emulador. Tras autenticarse muestra los datos del usuario y su rol. Las pantallas principales siguen pendientes según las fases A0–A6 de la [hoja de ruta](docs/arquitectura.md#7-hoja-de-ruta).
 
 Para conectarla con el backend en desarrollo:
 
