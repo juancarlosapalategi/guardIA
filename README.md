@@ -8,7 +8,7 @@ Autores: Aitor Serrano De la Fuente, Juan Carlos Apalategui Menéndez, Sofía Fe
 |---|---|
 | [`database/`](database/) | Scripts de MariaDB/MySQL |
 | [`backend/`](backend/) | Spring Boot: API REST que usa la app |
-| `android/` | App Android (Kotlin + Jetpack Compose). Pendiente de crear |
+| [`android/`](android/) | App Android nativa (Kotlin + Jetpack Compose) |
 | [`docs/`](docs/) | [Arquitectura y contrato de la API](docs/arquitectura.md) · [Plan](docs/plan-backend.md) y [tareas](docs/tasks-backend.md) del backend |
 
 ## Puesta en marcha
@@ -77,7 +77,16 @@ También hay una colección de Postman en [`docs/postman/`](docs/postman/): impo
 
 ### 3. App Android
 
-Pendiente (fases A0–A6 de la [hoja de ruta](docs/arquitectura.md#7-hoja-de-ruta)). Para conectarla con el backend en desarrollo:
+Requiere Android Studio y el SDK de Android (API 36). Abre la carpeta [`android/`](android/) en Android Studio o compílala desde PowerShell:
+
+```powershell
+cd android
+.\gradlew.bat assembleDebug
+```
+
+Para ejecutarla en un emulador, créalo desde Device Manager en Android Studio y pulsa **Run**. La pantalla inicial es un esqueleto; las fases A0–A6 de la [hoja de ruta](docs/arquitectura.md#7-hoja-de-ruta) describen el desarrollo pendiente.
+
+Para conectarla con el backend en desarrollo:
 
 - Desde el emulador: `http://10.0.2.2:8080/api/`.
 - Desde un móvil en la misma red: `http://<IP del PC>:8080/api/` (puede hacer falta abrir el puerto 8080 en el firewall).

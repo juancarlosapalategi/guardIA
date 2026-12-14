@@ -247,7 +247,7 @@ Valores del proyecto: `applicationId = com.guardia.app`, `minSdk = 26`, `targetS
 ### 5.2 Estructura de carpetas
 
 ```
-android/                              ← proyecto de Android Studio (raíz Gradle)
+android/                              ← proyecto Android Studio (Gradle); esqueleto inicial creado
 ├── settings.gradle.kts
 ├── build.gradle.kts
 ├── gradle/libs.versions.toml         ← versiones de dependencias
@@ -353,7 +353,7 @@ guardIA/
 │   ├── 02_datos_iniciales.sql
 │   └── 03_datos_prueba.sql profesores, horarios, disponibilidades y ausencias de ejemplo
 ├── backend/                Spring Boot (Maven), solo API REST
-└── android/                (por crear) proyecto Android Studio
+└── android/                proyecto Android Studio (Kotlin + Compose)
 ```
 
 ### Ramas y commits
