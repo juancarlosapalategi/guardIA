@@ -2,9 +2,13 @@
 
 Documento guía del proyecto. Describe qué hay, qué se va a construir, cómo se organiza y en qué orden. Se actualiza al final de cada sesión de trabajo (sección [Estado y registro](#9-estado-y-registro)).
 
-**Reparto:** backend y base de datos → Aitor ([plan-backend.md](plan-backend.md), [tasks-backend.md](tasks-backend.md)). App Android → otra persona del equipo, en paralelo. Este documento es el punto de encuentro de los dos: sobre todo el **contrato de la API (§4.4)**.
+**Reparto:**
 
-> Proyecto de aprendizaje del ciclo DAM. La prioridad es que funcione, que se entienda y que se pueda explicar en la memoria, no que sea una aplicación empresarial. Ante la duda, gana la opción más sencilla.
+- Idea: Juan Carlos Apalategui
+- Backend: Juan Carlos Apalategui y Aitor Serrano
+- Frontend: Sofía Fernández
+
+> Proyecto de aprendizaje del ciclo DAM. La prioridad es que funcione y que sirva para aprender conceptos del grado superior. No es una aplicación empresarial. Ante la duda, gana la opción menos compleja.
 
 ---
 
@@ -22,7 +26,7 @@ Aplicación **Android** para gestionar las guardias del profesorado de un centro
 
 ### Propuesta original frente a lo que se va a hacer
 
-La memoria (ProyectoDAM_20262027) describe más de lo que se va a construir. Esta tabla sirve también para el apartado "Limitaciones y prospectiva" de la memoria.
+Esta tabla sirve también para el apartado "Limitaciones y prospectiva" de la memoria.
 
 | Funcionalidad de la propuesta | Estado en el alcance actual |
 |---|---|
