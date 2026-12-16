@@ -3,14 +3,21 @@ package com.guardia.backend.controller;
 import com.guardia.backend.dto.AusenciaDTO;
 import com.guardia.backend.dto.GuardiaDTO;
 import com.guardia.backend.dto.HorarioDTO;
+import com.guardia.backend.dto.NuevaAusenciaDTO;
+import com.guardia.backend.entity.Ausencia;
 import com.guardia.backend.entity.Profesor;
 import com.guardia.backend.exception.NoEncontradoException;
 import com.guardia.backend.service.AusenciaService;
 import com.guardia.backend.service.GuardiaService;
 import com.guardia.backend.service.HorarioService;
 import com.guardia.backend.service.ProfesorService;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.security.Principal;
@@ -68,6 +75,21 @@ public class ZonaProfesorController {
                 .stream()
                 .map(AusenciaDTO::desde)
                 .toList();
+    }
+
+    @PostMapping("/ausencias")
+    @ResponseStatus(HttpStatus.CREATED)
+    public AusenciaDTO registrarAusencia(Principal principal,
+                                         @Valid @RequestBody NuevaAusenciaDTO datos) {
+
+        Ausencia ausencia = new Ausencia();
+        ausencia.setProfesor(profesorActual(principal));
+        ausencia.setFecha(datos.fecha());
+        ausencia.setHoraInicio(datos.horaInicio());
+        ausencia.setHoraFin(datos.horaFin());
+        ausencia.setObservaciones(datos.observaciones());
+
+        return AusenciaDTO.desde(ausenciaService.registrar(ausencia));
     }
 
     private Profesor profesorActual(Principal principal) {
