@@ -16,7 +16,7 @@ public interface GuardiaRepository extends JpaRepository<Guardia, Long> {
     List<Guardia> findByProfesorIdAndCoberturaAusenciaFecha(
             Long profesorId, LocalDate fecha);
 
-    List<Guardia> findByProfesorIdAndEstado(
+    List<Guardia> findByProfesorIdAndEstadoOrderByCoberturaAusenciaFechaDescCoberturaHoraInicioAsc(
             Long profesorId, String estado);
 
     List<Guardia> findByCoberturaIdAndEstado(

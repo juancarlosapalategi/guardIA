@@ -45,7 +45,7 @@ Leyenda: `[ ]` pendiente · `[~]` en curso o a medias · `[x]` hecha
 
 - [x] B2.1 DTO de salida: `ProfesorDTO`, `GrupoDTO`, `HorarioDTO`, `AusenciaDTO`, `CoberturaDTO`, `GuardiaDTO` (records con `desde(...)`).
 - [x] B2.2 `GuardiaService`: método para las guardias `ASIGNADA` de un profesor.
-- [ ] B2.3 `ZonaProfesorController`: `GET /api/profesor/horario`, `/guardias`, `/ausencias`.
+- [x] B2.3 `ZonaProfesorController`: `GET /api/profesor/horario`, `/guardias`, `/ausencias`.
 - [ ] B2.4 `NuevaAusenciaDTO` con validación + `POST /api/profesor/ausencias` (201). La `Ausencia` que recibe `AusenciaService.registrar` debe llevar el profesor cargado con `profesorService.buscarPorEmail`, no uno nuevo con solo el id: `registrar` lee `getProfesor().getUsuario().isActivo()` y daría un 500 en vez de un 400.
 - [ ] B2.5 Postman: carpeta Profesor. Hecho cuando: un profesor crea una ausencia y la ve como `PENDIENTE`; el admin recibe 403 en `/api/profesor/**`.
 - [ ] B2.6 Avisar al compañero de Android: **zona profesor disponible**.
@@ -115,3 +115,4 @@ Una línea por sesión: qué se hizo, qué decisiones se tomaron y qué queda a 
 | 2026-12-13 | Revisión B1 | Fase cerrada. `./mvnw clean test` pasa sin BD; `auth/yo` comprobado desde cero contra una BD temporal (`00`→`03`): admin y profesora 200, sin credenciales y contraseña mala 401, 403 cruzado entre zonas, sin cookie de sesión. Anotado en B2.4 cargar el profesor con `buscarPorEmail` y en B5.7 que los 401/403/404 de Spring no llevan `mensaje`. Siguiente: B2.1. |
 | 2026-12-16 | B2.1 | `record` de salida `ProfesorDTO`, `GrupoDTO`, `HorarioDTO`, `AusenciaDTO`, `CoberturaDTO` y `GuardiaDTO`, con `desde(...)` y los relacionados anidados como DTO. Campos de `AusenciaDTO` añadidos a arquitectura.md §4.4. `./mvnw clean test` pasa; aún sin endpoints que los usen. Siguiente: B2.2. |
 | 2026-12-16 | B2.2 | `GuardiaService.listarAsignadasPorProfesor` sustituye a `listarPorProfesor` (devolvía también las canceladas y ya no lo llamaba nadie); borrado `GuardiaRepository.findByProfesorId`. `./mvnw clean test` pasa; se probará por HTTP en B2.3. Siguiente: B2.3. |
+| 2026-12-16 | B2.3 | `ZonaProfesorController` con `GET /api/profesor/horario`, `/guardias` y `/ausencias`. Las guardias salen por fecha (la más reciente primero) y hora. `./mvnw clean test` pasa; probado con `curl` contra una BD temporal: profesora 200 (sin las canceladas), admin 403, sin credenciales 401, usuario `PROFESOR` sin fila en `profesores` 404. Falta la prueba en Postman (B2.5). Siguiente: B2.4. |
