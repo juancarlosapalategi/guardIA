@@ -43,7 +43,7 @@ Leyenda: `[ ]` pendiente · `[~]` en curso o a medias · `[x]` hecha
 
 ## B2. API zona profesor
 
-- [ ] B2.1 DTO de salida: `ProfesorDTO`, `GrupoDTO`, `HorarioDTO`, `AusenciaDTO`, `CoberturaDTO`, `GuardiaDTO` (records con `desde(...)`).
+- [x] B2.1 DTO de salida: `ProfesorDTO`, `GrupoDTO`, `HorarioDTO`, `AusenciaDTO`, `CoberturaDTO`, `GuardiaDTO` (records con `desde(...)`).
 - [ ] B2.2 `GuardiaService`: método para las guardias `ASIGNADA` de un profesor.
 - [ ] B2.3 `ZonaProfesorController`: `GET /api/profesor/horario`, `/guardias`, `/ausencias`.
 - [ ] B2.4 `NuevaAusenciaDTO` con validación + `POST /api/profesor/ausencias` (201). La `Ausencia` que recibe `AusenciaService.registrar` debe llevar el profesor cargado con `profesorService.buscarPorEmail`, no uno nuevo con solo el id: `registrar` lee `getProfesor().getUsuario().isActivo()` y daría un 500 en vez de un 400.
@@ -113,3 +113,4 @@ Una línea por sesión: qué se hizo, qué decisiones se tomaron y qué queda a 
 | 2026-12-13 | B1.11 | `docs/postman/guardIA.postman_collection.json`: Basic del admin a nivel de colección (`adminPassword` se rellena en Postman, no va a git) y carpeta Auth con `auth/yo` como admin, profesora, sin credenciales y con contraseña mala. Las 4 pasan con `newman` contra una BD temporal; falta importarla en la app Postman. Siguiente: B1.12. |
 | 2026-12-13 | B1.12 | README: usuarios de prueba, cómo probar la API y conexión desde la app. `aitor-dev` subida (PR #1) y aviso de «login disponible» enviado al compañero de Android. Todas las tareas de B1 están hechas; siguiente: revisar la fase antes de empezar B2. |
 | 2026-12-13 | Revisión B1 | Fase cerrada. `./mvnw clean test` pasa sin BD; `auth/yo` comprobado desde cero contra una BD temporal (`00`→`03`): admin y profesora 200, sin credenciales y contraseña mala 401, 403 cruzado entre zonas, sin cookie de sesión. Anotado en B2.4 cargar el profesor con `buscarPorEmail` y en B5.7 que los 401/403/404 de Spring no llevan `mensaje`. Siguiente: B2.1. |
+| 2026-12-16 | B2.1 | `record` de salida `ProfesorDTO`, `GrupoDTO`, `HorarioDTO`, `AusenciaDTO`, `CoberturaDTO` y `GuardiaDTO`, con `desde(...)` y los relacionados anidados como DTO. Campos de `AusenciaDTO` añadidos a arquitectura.md §4.4. `./mvnw clean test` pasa; aún sin endpoints que los usen. Siguiente: B2.2. |
