@@ -415,7 +415,7 @@ Detectados al revisar el repositorio (13/12/2026). No bloquean nada salvo que se
 - [x] No había script para crear el usuario `guardia_java_user` de la BD → `database/00_usuario.sql` (B1.2).
 - [x] `02_datos_iniciales.sql` solo tiene grupos; sin profesores, horarios y disponibilidades de prueba no se puede probar el flujo → `03_datos_prueba.sql` (B1.3).
 - [x] Lógica de candidatos para "cambiar guardia" metida en `GuardiaController.editar` (web) → `GuardiaService.buscarCandidatos(coberturaId, guardiaActualId)` (B1.5).
-- [ ] `GuardiaService.listarPorProfesor` devuelve también las guardias `CANCELADA`; en "mis guardias" deberían filtrarse.
+- [x] `GuardiaService.listarPorProfesor` devolvía también las guardias `CANCELADA` → sustituido por `listarAsignadasPorProfesor` (B2.2).
 - [ ] `buscarCandidatos` devuelve los candidatos sin ningún orden (B6.a).
 - [ ] Se pueden registrar ausencias en fechas pasadas. Decidir si se permite.
 - [ ] `HorarioService.eliminar` y `DisponibilidadService.eliminar` borran sin comprobar que existe el registro: la API debería responder 404.

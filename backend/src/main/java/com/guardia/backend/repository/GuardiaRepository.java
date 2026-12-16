@@ -7,8 +7,6 @@ import java.util.List;
 
 public interface GuardiaRepository extends JpaRepository<Guardia, Long> {
 
-    List<Guardia> findByProfesorId(Long profesorId);
-
     List<Guardia> findByCoberturaId(Long coberturaId);
 
     List<Guardia> findByEstado(String estado);
