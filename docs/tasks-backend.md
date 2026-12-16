@@ -47,7 +47,7 @@ Leyenda: `[ ]` pendiente · `[~]` en curso o a medias · `[x]` hecha
 - [x] B2.2 `GuardiaService`: método para las guardias `ASIGNADA` de un profesor.
 - [x] B2.3 `ZonaProfesorController`: `GET /api/profesor/horario`, `/guardias`, `/ausencias`.
 - [x] B2.4 `NuevaAusenciaDTO` con validación + `POST /api/profesor/ausencias` (201). La `Ausencia` que recibe `AusenciaService.registrar` debe llevar el profesor cargado con `profesorService.buscarPorEmail`, no uno nuevo con solo el id: `registrar` lee `getProfesor().getUsuario().isActivo()` y daría un 500 en vez de un 400.
-- [ ] B2.5 Postman: carpeta Profesor. Hecho cuando: un profesor crea una ausencia y la ve como `PENDIENTE`; el admin recibe 403 en `/api/profesor/**`.
+- [x] B2.5 Postman: carpeta Profesor. Hecho cuando: un profesor crea una ausencia y la ve como `PENDIENTE`; el admin recibe 403 en `/api/profesor/**`.
 - [ ] B2.6 Avisar al compañero de Android: **zona profesor disponible**.
 
 ## B3. API jefatura: día a día
@@ -117,3 +117,4 @@ Una línea por sesión: qué se hizo, qué decisiones se tomaron y qué queda a 
 | 2026-12-16 | B2.2 | `GuardiaService.listarAsignadasPorProfesor` sustituye a `listarPorProfesor` (devolvía también las canceladas y ya no lo llamaba nadie); borrado `GuardiaRepository.findByProfesorId`. `./mvnw clean test` pasa; se probará por HTTP en B2.3. Siguiente: B2.3. |
 | 2026-12-16 | B2.3 | `ZonaProfesorController` con `GET /api/profesor/horario`, `/guardias` y `/ausencias`. Las guardias salen por fecha (la más reciente primero) y hora. `./mvnw clean test` pasa; probado con `curl` contra una BD temporal: profesora 200 (sin las canceladas), admin 403, sin credenciales 401, usuario `PROFESOR` sin fila en `profesores` 404. Falta la prueba en Postman (B2.5). Siguiente: B2.4. |
 | 2026-12-16 | B2.4 | `NuevaAusenciaDTO` y `POST /api/profesor/ausencias` (201). El profesor sale del usuario autenticado; `id`, `estado` y `profesorId` del cuerpo se ignoran. `./mvnw clean test` pasa; probado con `curl` contra una BD temporal: 201 y aparece como `PENDIENTE`; 400 con `mensaje` (faltan datos, formato, observaciones de más de 500, fin de semana, horas al revés, solape); 401 y 403. Falta la prueba en Postman (B2.5). Siguiente: B2.5. |
+| 2026-12-16 | B2.5 | Carpeta Profesor en la colección (9 peticiones, con la autenticación de la profesora). La fecha de la nueva ausencia se calcula para que no solape, así que se puede lanzar varias veces; cada ejecución deja una ausencia `PENDIENTE`. La colección entera pasa dos veces seguidas con `newman` contra una BD temporal. Ana no tiene guardias en los datos de prueba: «mis guardias» se comprueba con contenido en B3.5. Siguiente: B2.6. |
