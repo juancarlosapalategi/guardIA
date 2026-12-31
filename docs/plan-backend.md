@@ -1,6 +1,6 @@
 # Plan del backend
 
-Cómo se va a construir el backend de guardIA, fase a fase. Responsable: Aitor. La app Android la desarrolla otra persona del equipo **en paralelo**, consumiendo esta API.
+Cómo se va a construir el backend de guardIA, fase a fase. Responsables: Aitor y Juan Carlos. La app Android la desarrolla Sofía Fernández **en paralelo**, consumiendo esta API.
 
 - Visión general, decisiones y **contrato de la API**: [arquitectura.md](arquitectura.md) (sección 4).
 - Lista de tareas para ir marcando: [tasks-backend.md](tasks-backend.md).
@@ -94,7 +94,7 @@ La fase más importante: deja montado todo lo que las demás fases reutilizan. O
 
 **Controlador:** `ZonaProfesorController` con `@RequestMapping("/api/profesor")`. Obtiene el profesor autenticado con `Principal.getName()` (el email) → `profesorService.buscarPorEmail(...)`. Conviene un método privado `profesorActual(Principal)` que lance `NoEncontradoException` si no existe.
 
-**Cambio en servicio:** `GuardiaService` necesita un método que devuelva solo las guardias `ASIGNADA` de un profesor (hoy `listarPorProfesor` devuelve también las canceladas). Repositorio: `findByProfesorIdAndEstado` ya existe.
+**Cambio en servicio:** `GuardiaService` necesita un método que devuelva solo las guardias `ASIGNADA` de un profesor (`listarPorProfesor` devolvía también las canceladas). Hecho en B2.2: `listarAsignadasPorProfesor`, con `findByProfesorIdAndEstado` ampliado para ordenar por fecha (la más reciente primero) y hora.
 
 **Hecho cuando:** en Postman, un profesor de prueba ve su horario, sus guardias y sus ausencias, y crea una ausencia que aparece en `GET /api/profesor/ausencias` con estado `PENDIENTE`. Un admin recibe 403 en estas rutas.
 

@@ -14,7 +14,7 @@ Lista de trabajo del backend de guardIA. El cómo y el porqué de cada fase est�
 
 Leyenda: `[ ]` pendiente · `[~]` en curso o a medias · `[x]` hecha
 
-**Fase en curso: B2**
+**Fase en curso: B3**
 
 ---
 
@@ -52,7 +52,7 @@ Leyenda: `[ ]` pendiente · `[~]` en curso o a medias · `[x]` hecha
 
 ## B3. API jefatura: día a día
 
-- [ ] B3.1 `AusenciaController`: `GET /api/admin/ausencias?estado=`, `POST` (registrar para un profesor), `POST /{id}/aceptar`, `POST /{id}/rechazar`.
+- [ ] B3.1 `AusenciaController`: `GET /api/admin/ausencias?estado=`, `POST` (registrar para un profesor), `POST /{id}/aceptar`, `POST /{id}/rechazar`. Montar la `Ausencia` en `AusenciaService` (hoy lo hace `ZonaProfesorController.registrarAusencia`) para que lo reutilicen el POST del profesor y el de jefatura. `profesorId` inexistente → 404; profesor desactivado → 400 «El profesor no está activo» (en B2 no se daba: un usuario desactivado recibe 401). Ordenar las ausencias por fecha y hora (hoy solo por fecha), también las de `/api/profesor/ausencias`.
 - [ ] B3.2 `GuardiasDelDiaDTO` + `GET /api/admin/guardias?fecha=` (por defecto hoy).
 - [ ] B3.3 `GET /api/admin/coberturas/{id}/candidatos` y `GET /api/admin/guardias/{id}/candidatos`. Comprobar también que cada cobertura de `03_datos_prueba.sql` tiene al menos un candidato (criterio pendiente de B1.3; con SQL ya se comprobó). Decidir si `buscarCandidatos` rechaza una cobertura que no está `PENDIENTE` o una guardia que no está `ASIGNADA`: el panel web lo comprobaba en el controlador y se pierde en B1.6 (`asignar` y `modificar` sí lo validan al guardar).
 - [ ] B3.4 `POST /api/admin/guardias` (asignar), `PUT /api/admin/guardias/{id}` (cambiar profesor), `POST /api/admin/guardias/{id}/cancelar`.
@@ -74,9 +74,9 @@ Leyenda: `[ ]` pendiente · `[~]` en curso o a medias · `[x]` hecha
 - [ ] B5.2 Tests de `GuardiaService.puedeRealizarGuardia` (cada motivo de descarte + caso válido).
 - [ ] B5.3 Tests de `AusenciaService.registrar` (fin de semana, horas al revés, solape).
 - [ ] B5.4 Test `@WebMvcTest` de seguridad (401 / 403 / 200) con `@MockitoBean`.
-- [ ] B5.5 Decidir si se permiten ausencias en fechas pasadas y aplicarlo.
+- [ ] B5.5 Decidir si se permiten ausencias en fechas pasadas y aplicarlo. Fijar también un límite: hoy `0001-01-01` entra y `+10000-01-03` da 500 (MariaDB rechaza la fecha). Y las horas con segundos o fracciones: MariaDB las redondea (`09:00:00.999999999` se guarda como `09:00:01`, pero el POST devuelve la hora sin redondear); truncarlas a minutos o rechazarlas.
 - [ ] B5.6 Sustituir `System.out.println` por logger.
-- [ ] B5.7 Repasar los mensajes de error que llegan a la app (claros, en español, sin detalles internos). Los 401 y 403 de Spring Security y el 404 de una ruta inexistente no pasan por `ApiErrores`: llegan con el JSON por defecto de Spring (`timestamp`, `status`, `error`, `path`), sin `mensaje`. Decidir si se unifican o si la app se guía solo por el código HTTP en esos casos.
+- [ ] B5.7 Repasar los mensajes de error que llegan a la app (claros, en español, sin detalles internos). Los 401 y 403 de Spring Security y el 404 de una ruta inexistente no pasan por `ApiErrores`: llegan con el JSON por defecto de Spring (`timestamp`, `status`, `error`, `path`), sin `mensaje`. Decidir si se unifican o si la app se guía solo por el código HTTP en esos casos. Igual pasa con el 405 (método no permitido), el 415 (`Content-Type` que no es JSON) y el 500. Además, con varios errores de validación `ApiErrores` devuelve el primero que da Hibernate Validator, sin un orden fijo (con `{}` sale «Selecciona la hora de fin» en vez de «Selecciona una fecha»).
 
 ## B6. Opcionales
 
@@ -119,3 +119,4 @@ Una línea por sesión: qué se hizo, qué decisiones se tomaron y qué queda a 
 | 2026-12-16 | B2.4 | `NuevaAusenciaDTO` y `POST /api/profesor/ausencias` (201). El profesor sale del usuario autenticado; `id`, `estado` y `profesorId` del cuerpo se ignoran. `./mvnw clean test` pasa; probado con `curl` contra una BD temporal: 201 y aparece como `PENDIENTE`; 400 con `mensaje` (faltan datos, formato, observaciones de más de 500, fin de semana, horas al revés, solape); 401 y 403. Falta la prueba en Postman (B2.5). Siguiente: B2.5. |
 | 2026-12-16 | B2.5 | Carpeta Profesor en la colección (9 peticiones, con la autenticación de la profesora). La fecha de la nueva ausencia se calcula para que no solape, así que se puede lanzar varias veces; cada ejecución deja una ausencia `PENDIENTE`. La colección entera pasa dos veces seguidas con `newman` contra una BD temporal. Ana no tiene guardias en los datos de prueba: «mis guardias» se comprueba con contenido en B3.5. Siguiente: B2.6. |
 | 2026-12-16 | B2.6 | Marcada como hecha. Actualizados el reparto del equipo y la introducción de arquitectura.md. Todas las tareas de B2 están hechas; siguiente: revisar la fase antes de empezar B3. |
+| 2026-12-31 | Revisión B2 | Fase cerrada. `./mvnw clean test` pasa sin BD; la colección entera pasa dos veces con `newman` contra una BD temporal (`00`→`03`). Con `curl`: ningún DTO lleva contraseña ni entidades; `id`, `estado`, `profesorId` y `profesor` del cuerpo y `?profesorId=` se ignoran; el admin no entra en `/api/profesor/**` con ninguna variante de la ruta; desactivado 401; sin fila en `profesores` 404; con `open-in-view=false` las guardias salen con la cadena completa, sin las canceladas y en orden. Añadida a Postman «mis guardias» con Laura, que sí tiene una guardia en los datos de prueba (no hace falta esperar a B3.5). Reparto unificado: backend de Aitor y Juan Carlos. Confirmado el aviso de B2.6. Anotado en B3.1 (montar la ausencia en el servicio, 404/400 del `profesorId`, orden por hora), B5.5 (límite de fechas, el 500 con el año 10000 y los segundos) y B5.7 (405, 415, 500 y el orden de los mensajes de validación). Siguiente: B3.1. |

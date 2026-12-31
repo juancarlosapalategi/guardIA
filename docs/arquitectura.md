@@ -30,7 +30,7 @@ Esta tabla sirve también para el apartado "Limitaciones y prospectiva" de la me
 
 | Funcionalidad de la propuesta | Estado en el alcance actual |
 |---|---|
-| Comunicar y aceptar ausencias | **Sí** (lógica hecha; falta API y app) |
+| Comunicar y aceptar ausencias | **Sí** (lógica hecha; API del profesor hecha en B2, la de jefatura en B3; falta la app) |
 | Una cobertura por cada clase afectada, también ausencias parciales | **Sí** (hecho en `CoberturaService`) |
 | Candidatos según horario y disponibilidad | **Sí** (hecho en `GuardiaService.puedeRealizarGuardia`) |
 | Asignación por jefatura, cambio y cancelación | **Sí**, manual |
@@ -379,7 +379,7 @@ guardIA/
 
 Dos líneas de trabajo **en paralelo**. Cada fase del backend desbloquea las pantallas de la app que la usan, aunque la app puede adelantarse programando contra el contrato (§4.4).
 
-### Backend (Aitor): detalle en [plan-backend.md](plan-backend.md) y [tasks-backend.md](tasks-backend.md)
+### Backend (Aitor y Juan Carlos): detalle en [plan-backend.md](plan-backend.md) y [tasks-backend.md](tasks-backend.md)
 
 | Fase | Contenido | Desbloquea en la app |
 |---|---|---|
@@ -392,7 +392,7 @@ Dos líneas de trabajo **en paralelo**. Cada fase del backend desbloquea las pan
 | B6 | Opcionales: orden de candidatos, asignación automática, estadísticas, JWT, push, despliegue | |
 | B7 | Cierre: material para la memoria | |
 
-### App Android (compañero de equipo)
+### App Android (Sofía Fernández)
 
 | Fase | Contenido | Necesita |
 |---|---|---|
@@ -421,9 +421,9 @@ Detectados al revisar el repositorio (13/12/2026). No bloquean nada salvo que se
 - [x] Lógica de candidatos para "cambiar guardia" metida en `GuardiaController.editar` (web) → `GuardiaService.buscarCandidatos(coberturaId, guardiaActualId)` (B1.5).
 - [x] `GuardiaService.listarPorProfesor` devolvía también las guardias `CANCELADA` → sustituido por `listarAsignadasPorProfesor` (B2.2).
 - [ ] `buscarCandidatos` devuelve los candidatos sin ningún orden (B6.a).
-- [ ] Se pueden registrar ausencias en fechas pasadas. Decidir si se permite.
+- [ ] Se pueden registrar ausencias en fechas pasadas, y no hay límite de fechas: el año 0001 entra y uno posterior a 9999 da 500. Decidir el rango (B5.5).
 - [ ] `HorarioService.eliminar` y `DisponibilidadService.eliminar` borran sin comprobar que existe el registro: la API debería responder 404.
-- [ ] `spring.jpa.open-in-view=false`: los DTO deben construirse dentro del servicio o con relaciones ya cargadas. Hoy todas las relaciones son `@ManyToOne`/`@OneToOne` (carga EAGER por defecto), así que no debería fallar.
+- [x] `spring.jpa.open-in-view=false`: los DTO deben construirse dentro del servicio o con relaciones ya cargadas. Todas las relaciones son `@ManyToOne`/`@OneToOne` (carga EAGER por defecto) → comprobado en la revisión de B2: `GuardiaDTO` sale con la cadena completa (cobertura, ausencia, profesores y grupo) sin errores.
 
 ---
 
@@ -439,3 +439,4 @@ Decisiones de arquitectura:
 | 2026-12-13 | Todo se hace en la app, también la gestión del centro. Se retira el panel web Thymeleaf y el backend queda como API REST pura. |
 | 2026-12-13 | Seguridad de la API con HTTP Basic sin sesión (JWT queda como opcional). |
 | 2026-12-13 | Reparto: backend y BD → Aitor; app Android → otra persona, en paralelo. |
+| 2026-12-16 | Reparto actualizado (sustituye al anterior): backend y BD → Aitor y Juan Carlos; app Android → Sofía Fernández. |
