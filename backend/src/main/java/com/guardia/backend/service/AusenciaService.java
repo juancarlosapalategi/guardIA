@@ -19,16 +19,19 @@ public class AusenciaService {
 
     private final AusenciaRepository ausenciaRepository;
     private final CoberturaService coberturaService;
+    private final GuardiaService guardiaService;
     private final HorarioService horarioService;
     private final ProfesorService profesorService;
 
     public AusenciaService(AusenciaRepository ausenciaRepository,
                            CoberturaService coberturaService,
+                           GuardiaService guardiaService,
                            HorarioService horarioService,
                            ProfesorService profesorService) {
 
         this.ausenciaRepository = ausenciaRepository;
         this.coberturaService = coberturaService;
+        this.guardiaService = guardiaService;
         this.horarioService = horarioService;
         this.profesorService = profesorService;
     }
@@ -165,6 +168,9 @@ public class AusenciaService {
         ausenciaRepository.save(ausencia);
 
         coberturaService.generarCoberturas(ausencia);
+
+        // Un profesor ausente no puede hacer las guardias que tenía a esas horas
+        guardiaService.cancelarPorAusencia(ausencia);
     }
 
     @Transactional

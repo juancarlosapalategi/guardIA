@@ -328,6 +328,44 @@ public class GuardiaService {
                     "La guardia ya está cancelada");
         }
 
+        marcarCancelada(guardia);
+    }
+
+    /**
+     * Al aceptar una ausencia: cancela las guardias ASIGNADA del profesor
+     * ausente que coinciden con sus horas. Sus coberturas vuelven a
+     * PENDIENTE, como al cancelar una guardia a mano.
+     */
+    @Transactional
+    public void cancelarPorAusencia(Ausencia ausencia) {
+
+        List<Guardia> guardias =
+                guardiaRepository
+                        .findByProfesorIdAndCoberturaAusenciaFecha(
+                                ausencia.getProfesor().getId(),
+                                ausencia.getFecha());
+
+        for (Guardia guardia : guardias) {
+
+            if (!guardia.getEstado().equals("ASIGNADA")) {
+                continue;
+            }
+
+            Cobertura cobertura = guardia.getCobertura();
+
+            if (horarioService.coincidenHoras(
+                    ausencia.getHoraInicio(),
+                    ausencia.getHoraFin(),
+                    cobertura.getHoraInicio(),
+                    cobertura.getHoraFin())) {
+
+                marcarCancelada(guardia);
+            }
+        }
+    }
+
+    private void marcarCancelada(Guardia guardia) {
+
         guardia.setEstado("CANCELADA");
 
         guardiaRepository.save(guardia);
