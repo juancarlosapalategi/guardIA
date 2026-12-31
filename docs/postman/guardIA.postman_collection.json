@@ -1776,6 +1776,255 @@
               }
             }
           ]
+        },
+        {
+          "name": "volver a asignar la guardia (para la ausencia del sustituto)",
+          "description": "La cobertura liberada al cancelar vuelve al primer sustituto. Las peticiones siguientes le registran ausencias ese mismo día.",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"coberturaId\": {{jefaturaCoberturaId}},\n  \"profesorId\": {{jefaturaSustitutoId}}\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/guardias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201: guardia ASIGNADA al primer sustituto', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    const guardia = pm.response.json();",
+                  "    pm.expect(guardia.estado).to.eql('ASIGNADA');",
+                  "    pm.expect(guardia.profesor.id).to.eql(Number(pm.collectionVariables.get('jefaturaSustitutoId')));",
+                  "});",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set('sustitutoAusenteGuardiaId', pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "registrar ausencia del sustituto que no coincide con su guardia",
+          "description": "De 13:30 a 14:30, después de todas las clases: la guardia (como muy tarde hasta las 11:00) no coincide.",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{jefaturaSustitutoId}},\n  \"fecha\": \"{{jefaturaFecha}}\",\n  \"horaInicio\": \"13:30\",\n  \"horaFin\": \"14:30\",\n  \"observaciones\": \"Registrada por jefatura desde Postman (no coincide con su guardia)\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/ausencias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201: ausencia creada como PENDIENTE', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().estado).to.eql('PENDIENTE');",
+                  "});",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set('sustitutoAusenciaId', pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "aceptar la ausencia que no coincide",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/admin/ausencias/{{sustitutoAusenciaId}}/aceptar"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204: ausencia aceptada', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "el sustituto conserva la guardia que no coincide",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                { "key": "username", "value": "{{jefaturaSustitutoEmail}}", "type": "string" },
+                { "key": "password", "value": "{{profesorPassword}}", "type": "string" }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/profesor/guardias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: la guardia sigue entre las suyas', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const id = Number(pm.collectionVariables.get('sustitutoAusenteGuardiaId'));",
+                  "    const guardia = pm.response.json().find(g => g.id === id);",
+                  "    pm.expect(guardia).to.not.be.undefined;",
+                  "    pm.expect(guardia.estado).to.eql('ASIGNADA');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "registrar ausencia del sustituto que coincide con su guardia",
+          "description": "De 08:00 a 13:30: cubre la hora de la guardia.",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{jefaturaSustitutoId}},\n  \"fecha\": \"{{jefaturaFecha}}\",\n  \"horaInicio\": \"08:00\",\n  \"horaFin\": \"13:30\",\n  \"observaciones\": \"Registrada por jefatura desde Postman (coincide con su guardia)\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/ausencias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201: ausencia creada como PENDIENTE', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().estado).to.eql('PENDIENTE');",
+                  "});",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set('sustitutoAusenciaId', pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "aceptar la ausencia que coincide",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/admin/ausencias/{{sustitutoAusenciaId}}/aceptar"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204: ausencia aceptada', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "el sustituto ausente ya no ve la guardia",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                { "key": "username", "value": "{{jefaturaSustitutoEmail}}", "type": "string" },
+                { "key": "password", "value": "{{profesorPassword}}", "type": "string" }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/profesor/guardias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: al aceptar su ausencia, la guardia se cancela', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const id = Number(pm.collectionVariables.get('sustitutoAusenteGuardiaId'));",
+                  "    pm.expect(pm.response.json().find(g => g.id === id)).to.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "guardias del día: la cobertura del sustituto ausente vuelve a pendientes",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/guardias?fecha={{jefaturaFecha}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: la cobertura vuelve a estar pendiente y la guardia ya no sale', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const dia = pm.response.json();",
+                  "    const guardiaId = Number(pm.collectionVariables.get('sustitutoAusenteGuardiaId'));",
+                  "    const coberturaId = Number(pm.collectionVariables.get('jefaturaCoberturaId'));",
+                  "    const cobertura = dia.coberturasPendientes.find(c => c.id === coberturaId);",
+                  "    pm.expect(cobertura).to.not.be.undefined;",
+                  "    pm.expect(cobertura.estado).to.eql('PENDIENTE');",
+                  "    pm.expect(dia.guardias.find(g => g.id === guardiaId)).to.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "candidatos de la cobertura del sustituto ausente",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/coberturas/{{jefaturaCoberturaId}}/candidatos"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: hay candidatos y el sustituto ausente no está entre ellos', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const candidatos = pm.response.json();",
+                  "    pm.expect(candidatos).to.be.an('array').that.is.not.empty;",
+                  "    const ausente = Number(pm.collectionVariables.get('jefaturaSustitutoId'));",
+                  "    candidatos.forEach(p => pm.expect(p.id).to.not.eql(ausente));",
+                  "});"
+                ]
+              }
+            }
+          ]
         }
       ]
     }
