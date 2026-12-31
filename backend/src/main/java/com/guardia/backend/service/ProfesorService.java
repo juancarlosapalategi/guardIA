@@ -2,6 +2,7 @@ package com.guardia.backend.service;
 
 import com.guardia.backend.entity.Profesor;
 import com.guardia.backend.entity.Usuario;
+import com.guardia.backend.exception.NoEncontradoException;
 import com.guardia.backend.repository.ProfesorRepository;
 import com.guardia.backend.repository.UsuarioRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -34,8 +35,10 @@ public class ProfesorService {
         return profesorRepository.findByUsuarioActivoTrue();
     }
 
+    // Si no existe, NoEncontradoException (404)
     public Profesor buscarPorId(Long id) {
-        return profesorRepository.findById(id).orElse(null);
+        return profesorRepository.findById(id)
+                .orElseThrow(() -> new NoEncontradoException("Profesor no encontrado"));
     }
 
     public Profesor buscarPorEmail(String email) {
@@ -45,6 +48,10 @@ public class ProfesorService {
     @Transactional
     public Profesor crear(String nombre, String apellidos,
                           String email, String password) {
+
+        nombre = nombre.strip();
+        apellidos = apellidos.strip();
+        email = email.strip();
 
         if (usuarioRepository.existsByEmail(email)) {
             throw new IllegalArgumentException("El correo ya está registrado");
@@ -72,15 +79,15 @@ public class ProfesorService {
     }
 
     @Transactional
-    public void modificar(Long id, String nombre,
-                          String apellidos, String email,
-                          String password) {
+    public Profesor modificar(Long id, String nombre,
+                              String apellidos, String email,
+                              String password) {
 
         Profesor profesor = buscarPorId(id);
 
-        if (profesor == null) {
-            throw new IllegalArgumentException("Profesor no encontrado");
-        }
+        nombre = nombre.strip();
+        apellidos = apellidos.strip();
+        email = email.strip();
 
         Usuario usuario = profesor.getUsuario();
 
@@ -99,29 +106,25 @@ public class ProfesorService {
         }
 
         usuarioRepository.save(usuario);
+
+        return profesor;
     }
 
     @Transactional
     public void activar(Long id) {
-
-        Profesor profesor = buscarPorId(id);
-
-        if (profesor != null) {
-            Usuario usuario = profesor.getUsuario();
-            usuario.setActivo(true);
-            usuarioRepository.save(usuario);
-        }
+        cambiarEstado(id, true);
     }
 
     @Transactional
     public void desactivar(Long id) {
+        cambiarEstado(id, false);
+    }
 
-        Profesor profesor = buscarPorId(id);
+    private void cambiarEstado(Long id, boolean activo) {
 
-        if (profesor != null) {
-            Usuario usuario = profesor.getUsuario();
-            usuario.setActivo(false);
-            usuarioRepository.save(usuario);
-        }
+        Usuario usuario = buscarPorId(id).getUsuario();
+
+        usuario.setActivo(activo);
+        usuarioRepository.save(usuario);
     }
 }

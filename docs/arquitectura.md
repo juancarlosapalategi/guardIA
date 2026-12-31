@@ -207,11 +207,11 @@ Convención: `GET` lista o consulta, `POST` crea o ejecuta una acción, `PUT` mo
 
 | Método | Ruta | Cuerpo / parámetros | Respuesta |
 |---|---|---|---|
-| GET | `/api/admin/profesores` | | `[ProfesorDTO]` (con `email` y `activo`) |
-| GET | `/api/admin/profesores/{id}` | | `ProfesorDTO` |
-| POST | `/api/admin/profesores` | `{nombre, apellidos, email, password}` | `201 ProfesorDTO` |
-| PUT | `/api/admin/profesores/{id}` | `{nombre, apellidos, email, password?}` (vacía = no cambia) | `ProfesorDTO` |
-| POST | `/api/admin/profesores/{id}/activar` · `/desactivar` | | `204` |
+| GET | `/api/admin/profesores` | | `[ProfesorDTO]` (con `email` y `activo`; nunca la contraseña; por apellidos) |
+| GET | `/api/admin/profesores/{id}` | | `ProfesorDTO` (inexistente → 404) |
+| POST | `/api/admin/profesores` | `{nombre, apellidos, email, password}` (nombre y apellidos hasta 100 caracteres, correo válido hasta 150, contraseña hasta 72) | `201 ProfesorDTO` (correo ya registrado → 400 «El correo ya está registrado»; sin contraseña → 400 «La contraseña es obligatoria») |
+| PUT | `/api/admin/profesores/{id}` | `{nombre, apellidos, email, password?}` (vacía o ausente = no cambia) | `ProfesorDTO` (profesor inexistente → 404; correo de otro usuario → 400) |
+| POST | `/api/admin/profesores/{id}/activar` · `/desactivar` | | `204` (profesor inexistente → 404). Al desactivar se cancelan sus guardias `ASIGNADA` desde hoy: sus coberturas vuelven a `PENDIENTE`. Sus ausencias pendientes no cambian y deja de poder entrar (401) |
 | GET | `/api/admin/grupos` | | `[GrupoDTO]` |
 | POST | `/api/admin/grupos` | `{nombre, etapa}` (obligatorios, hasta 50 caracteres; se quitan los espacios de los extremos) | `201 GrupoDTO` (nombre repetido, sin distinguir mayúsculas → 400 «El grupo ya existe») |
 | PUT | `/api/admin/grupos/{id}` | `{nombre, etapa}` | `GrupoDTO` (grupo inexistente → 404; nombre de otro grupo → 400) |
