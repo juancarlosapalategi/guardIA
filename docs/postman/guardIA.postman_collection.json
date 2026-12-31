@@ -9,7 +9,8 @@
     { "key": "adminEmail", "value": "admin@guardia.local" },
     { "key": "adminPassword", "value": "" },
     { "key": "profesorEmail", "value": "ana.garcia@guardia.local" },
-    { "key": "profesorPassword", "value": "profesor123" }
+    { "key": "profesorPassword", "value": "profesor123" },
+    { "key": "sustitutaEmail", "value": "laura.sanchez@guardia.local" }
   ],
   "auth": {
     "type": "basic",
@@ -128,7 +129,7 @@
     },
     {
       "name": "Profesor",
-      "description": "Zona profesor, con el usuario de profesorEmail. Lanzar la carpeta en orden. Cada ejecución deja una ausencia PENDIENTE nueva en la BD.",
+      "description": "Zona profesor, con el usuario de profesorEmail (salvo las peticiones que indican otro). Lanzar la carpeta en orden. Cada ejecución deja una ausencia PENDIENTE nueva en la BD.",
       "auth": {
         "type": "basic",
         "basic": [
@@ -179,6 +180,43 @@
                   "    guardias.forEach(g => {",
                   "        pm.expect(g.estado).to.eql('ASIGNADA');",
                   "        pm.expect(g.profesor.email).to.eql(pm.variables.get('profesorEmail'));",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "mis guardias (profesora con una guardia asignada)",
+          "description": "Ana no tiene guardias en los datos de prueba; Laura cubre la clase de las 09:00 de la ausencia aceptada de Ana.",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                { "key": "username", "value": "{{sustitutaEmail}}", "type": "string" },
+                { "key": "password", "value": "{{profesorPassword}}", "type": "string" }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/profesor/guardias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: sus guardias, con la cobertura completa', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const guardias = pm.response.json();",
+                  "    pm.expect(guardias).to.be.an('array').that.is.not.empty;",
+                  "    guardias.forEach(g => {",
+                  "        pm.expect(g.estado).to.eql('ASIGNADA');",
+                  "        pm.expect(g.profesor.email).to.eql(pm.variables.get('sustitutaEmail'));",
+                  "        pm.expect(g.cobertura.fecha).to.be.a('string');",
+                  "        pm.expect(g.cobertura.grupo.nombre).to.be.a('string');",
+                  "        pm.expect(g.cobertura.profesorAusente.email).to.not.eql(pm.variables.get('sustitutaEmail'));",
                   "    });",
                   "});"
                 ]
