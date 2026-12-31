@@ -5,6 +5,7 @@ import com.guardia.backend.entity.Cobertura;
 import com.guardia.backend.entity.Guardia;
 import com.guardia.backend.entity.Horario;
 import com.guardia.backend.entity.Profesor;
+import com.guardia.backend.exception.NoEncontradoException;
 import com.guardia.backend.repository.AusenciaRepository;
 import com.guardia.backend.repository.CoberturaRepository;
 import com.guardia.backend.repository.GuardiaRepository;
@@ -63,22 +64,62 @@ public class GuardiaService {
     }
 
     /**
-     * Profesores que pueden cubrir la cobertura.
-     *
-     * @param guardiaActualId al cambiar el profesor de una guardia, su id:
-     *                        así esa guardia no cuenta como solape. Al
-     *                        asignar una guardia nueva, {@code null}.
+     * Profesores a los que se puede asignar una cobertura pendiente.
      */
-    public List<Profesor> buscarCandidatos(
-            Long coberturaId, Long guardiaActualId) {
+    public List<Profesor> buscarCandidatos(Long coberturaId) {
 
         Cobertura cobertura = coberturaRepository
                 .findById(coberturaId).orElse(null);
 
         if (cobertura == null) {
-            throw new IllegalArgumentException(
+            throw new NoEncontradoException(
                     "Cobertura no encontrada");
         }
+
+        // Mismo mensaje que asignar: no se ofrece una lista que luego no se puede usar
+        if (!cobertura.getEstado().equals("PENDIENTE")) {
+            throw new IllegalArgumentException(
+                    "La cobertura no está pendiente");
+        }
+
+        return candidatos(cobertura, null);
+    }
+
+    /**
+     * Profesores a los que se puede pasar una guardia asignada.
+     * No incluye al que ya la tiene.
+     */
+    public List<Profesor> buscarCandidatosParaCambiar(Long guardiaId) {
+
+        Guardia guardia = buscarPorId(guardiaId);
+
+        if (guardia == null) {
+            throw new NoEncontradoException(
+                    "Guardia no encontrada");
+        }
+
+        // Mismo mensaje que modificar
+        if (!guardia.getEstado().equals("ASIGNADA")) {
+            throw new IllegalArgumentException(
+                    "La guardia no está asignada");
+        }
+
+        List<Profesor> candidatos =
+                candidatos(guardia.getCobertura(), guardiaId);
+
+        candidatos.removeIf(profesor ->
+                profesor.getId().equals(guardia.getProfesor().getId()));
+
+        return candidatos;
+    }
+
+    /**
+     * @param guardiaActualId al cambiar el profesor de una guardia, su id:
+     *                        así esa guardia no cuenta como solape. Al
+     *                        asignar una guardia nueva, {@code null}.
+     */
+    private List<Profesor> candidatos(
+            Cobertura cobertura, Long guardiaActualId) {
 
         List<Profesor> candidatos = new ArrayList<>();
 
