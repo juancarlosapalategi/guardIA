@@ -2,9 +2,13 @@
 
 Documento guía del proyecto. Describe qué hay, qué se va a construir, cómo se organiza y en qué orden. Se actualiza al final de cada sesión de trabajo (sección [Estado y registro](#9-estado-y-registro)).
 
-**Reparto:** backend y base de datos → Aitor ([plan-backend.md](plan-backend.md), [tasks-backend.md](tasks-backend.md)). App Android → otra persona del equipo, en paralelo. Este documento es el punto de encuentro de los dos: sobre todo el **contrato de la API (§4.4)**.
+**Reparto:**
 
-> Proyecto de aprendizaje del ciclo DAM. La prioridad es que funcione, que se entienda y que se pueda explicar en la memoria, no que sea una aplicación empresarial. Ante la duda, gana la opción más sencilla.
+- Idea: Juan Carlos Apalategui
+- Backend: Juan Carlos Apalategui y Aitor Serrano
+- Frontend: Sofía Fernández
+
+> Proyecto de aprendizaje del ciclo DAM. La prioridad es que funcione y que sirva para aprender conceptos del grado superior. No es una aplicación empresarial. Ante la duda, gana la opción menos compleja.
 
 ---
 
@@ -22,11 +26,11 @@ Aplicación **Android** para gestionar las guardias del profesorado de un centro
 
 ### Propuesta original frente a lo que se va a hacer
 
-La memoria (ProyectoDAM_20262027) describe más de lo que se va a construir. Esta tabla sirve también para el apartado "Limitaciones y prospectiva" de la memoria.
+Esta tabla sirve también para el apartado "Limitaciones y prospectiva" de la memoria.
 
 | Funcionalidad de la propuesta | Estado en el alcance actual |
 |---|---|
-| Comunicar y aceptar ausencias | **Sí** (lógica hecha; falta API y app) |
+| Comunicar y aceptar ausencias | **Sí** (lógica hecha; API del profesor hecha en B2, la de jefatura en B3; falta la app) |
 | Una cobertura por cada clase afectada, también ausencias parciales | **Sí** (hecho en `CoberturaService`) |
 | Candidatos según horario y disponibilidad | **Sí** (hecho en `GuardiaService.puedeRealizarGuardia`) |
 | Asignación por jefatura, cambio y cancelación | **Sí**, manual |
@@ -221,7 +225,7 @@ Convención: `GET` lista o consulta, `POST` crea o ejecuta una acción, `PUT` mo
 | PUT | `/api/admin/disponibilidades/{id}` | igual que POST | `DisponibilidadDTO` |
 | DELETE | `/api/admin/disponibilidades/{id}` | | `204` |
 
-DTO de salida previstos: `UsuarioDTO`, `ProfesorDTO {id, nombre, apellidos, email, activo}`, `GrupoDTO {id, nombre, etapa, activo}`, `HorarioDTO {id, profesor, grupo, diaSemana, horaInicio, horaFin, materia}`, `DisponibilidadDTO {id, profesor, diaSemana, horaInicio, horaFin, tipo}`, `AusenciaDTO`, `CoberturaDTO {id, ausenciaId, fecha, grupo, materia, horaInicio, horaFin, estado, profesorAusente}`, `GuardiaDTO {id, estado, profesor, cobertura: CoberturaDTO}`.
+DTO de salida previstos: `UsuarioDTO`, `ProfesorDTO {id, nombre, apellidos, email, activo}`, `GrupoDTO {id, nombre, etapa, activo}`, `HorarioDTO {id, profesor, grupo, diaSemana, horaInicio, horaFin, materia}`, `DisponibilidadDTO {id, profesor, diaSemana, horaInicio, horaFin, tipo}`, `AusenciaDTO {id, profesor: ProfesorDTO, fecha, horaInicio, horaFin, observaciones, estado}`, `CoberturaDTO {id, ausenciaId, fecha, grupo, materia, horaInicio, horaFin, estado, profesorAusente}`, `GuardiaDTO {id, estado, profesor, cobertura: CoberturaDTO}`.
 
 Se prueba con **Postman** (o el cliente HTTP de IntelliJ) antes de empezar la pantalla que lo usa. La colección se guarda en `docs/postman/`.
 
@@ -375,7 +379,7 @@ guardIA/
 
 Dos líneas de trabajo **en paralelo**. Cada fase del backend desbloquea las pantallas de la app que la usan, aunque la app puede adelantarse programando contra el contrato (§4.4).
 
-### Backend (Aitor): detalle en [plan-backend.md](plan-backend.md) y [tasks-backend.md](tasks-backend.md)
+### Backend (Aitor y Juan Carlos): detalle en [plan-backend.md](plan-backend.md) y [tasks-backend.md](tasks-backend.md)
 
 | Fase | Contenido | Desbloquea en la app |
 |---|---|---|
@@ -388,7 +392,7 @@ Dos líneas de trabajo **en paralelo**. Cada fase del backend desbloquea las pan
 | B6 | Opcionales: orden de candidatos, asignación automática, estadísticas, JWT, push, despliegue | |
 | B7 | Cierre: material para la memoria | |
 
-### App Android (compañero de equipo)
+### App Android (Sofía Fernández)
 
 | Fase | Contenido | Necesita |
 |---|---|---|
@@ -415,11 +419,11 @@ Detectados al revisar el repositorio (13/12/2026). No bloquean nada salvo que se
 - [x] No había script para crear el usuario `guardia_java_user` de la BD → `database/00_usuario.sql` (B1.2).
 - [x] `02_datos_iniciales.sql` solo tiene grupos; sin profesores, horarios y disponibilidades de prueba no se puede probar el flujo → `03_datos_prueba.sql` (B1.3).
 - [x] Lógica de candidatos para "cambiar guardia" metida en `GuardiaController.editar` (web) → `GuardiaService.buscarCandidatos(coberturaId, guardiaActualId)` (B1.5).
-- [ ] `GuardiaService.listarPorProfesor` devuelve también las guardias `CANCELADA`; en "mis guardias" deberían filtrarse.
+- [x] `GuardiaService.listarPorProfesor` devolvía también las guardias `CANCELADA` → sustituido por `listarAsignadasPorProfesor` (B2.2).
 - [ ] `buscarCandidatos` devuelve los candidatos sin ningún orden (B6.a).
-- [ ] Se pueden registrar ausencias en fechas pasadas. Decidir si se permite.
+- [ ] Se pueden registrar ausencias en fechas pasadas, y no hay límite de fechas: el año 0001 entra y uno posterior a 9999 da 500. Decidir el rango (B5.5).
 - [ ] `HorarioService.eliminar` y `DisponibilidadService.eliminar` borran sin comprobar que existe el registro: la API debería responder 404.
-- [ ] `spring.jpa.open-in-view=false`: los DTO deben construirse dentro del servicio o con relaciones ya cargadas. Hoy todas las relaciones son `@ManyToOne`/`@OneToOne` (carga EAGER por defecto), así que no debería fallar.
+- [x] `spring.jpa.open-in-view=false`: los DTO deben construirse dentro del servicio o con relaciones ya cargadas. Todas las relaciones son `@ManyToOne`/`@OneToOne` (carga EAGER por defecto) → comprobado en la revisión de B2: `GuardiaDTO` sale con la cadena completa (cobertura, ausencia, profesores y grupo) sin errores.
 
 ---
 
@@ -435,3 +439,4 @@ Decisiones de arquitectura:
 | 2026-12-13 | Todo se hace en la app, también la gestión del centro. Se retira el panel web Thymeleaf y el backend queda como API REST pura. |
 | 2026-12-13 | Seguridad de la API con HTTP Basic sin sesión (JWT queda como opcional). |
 | 2026-12-13 | Reparto: backend y BD → Aitor; app Android → otra persona, en paralelo. |
+| 2026-12-16 | Reparto actualizado (sustituye al anterior): backend y BD → Aitor y Juan Carlos; app Android → Sofía Fernández. |

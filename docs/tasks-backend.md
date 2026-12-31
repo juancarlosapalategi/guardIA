@@ -14,7 +14,7 @@ Lista de trabajo del backend de guardIA. El cómo y el porqué de cada fase est�
 
 Leyenda: `[ ]` pendiente · `[~]` en curso o a medias · `[x]` hecha
 
-**Fase en curso: B2**
+**Fase en curso: B3**
 
 ---
 
@@ -43,16 +43,16 @@ Leyenda: `[ ]` pendiente · `[~]` en curso o a medias · `[x]` hecha
 
 ## B2. API zona profesor
 
-- [ ] B2.1 DTO de salida: `ProfesorDTO`, `GrupoDTO`, `HorarioDTO`, `AusenciaDTO`, `CoberturaDTO`, `GuardiaDTO` (records con `desde(...)`).
-- [ ] B2.2 `GuardiaService`: método para las guardias `ASIGNADA` de un profesor.
-- [ ] B2.3 `ZonaProfesorController`: `GET /api/profesor/horario`, `/guardias`, `/ausencias`.
-- [ ] B2.4 `NuevaAusenciaDTO` con validación + `POST /api/profesor/ausencias` (201). La `Ausencia` que recibe `AusenciaService.registrar` debe llevar el profesor cargado con `profesorService.buscarPorEmail`, no uno nuevo con solo el id: `registrar` lee `getProfesor().getUsuario().isActivo()` y daría un 500 en vez de un 400.
-- [ ] B2.5 Postman: carpeta Profesor. Hecho cuando: un profesor crea una ausencia y la ve como `PENDIENTE`; el admin recibe 403 en `/api/profesor/**`.
-- [ ] B2.6 Avisar al compañero de Android: **zona profesor disponible**.
+- [x] B2.1 DTO de salida: `ProfesorDTO`, `GrupoDTO`, `HorarioDTO`, `AusenciaDTO`, `CoberturaDTO`, `GuardiaDTO` (records con `desde(...)`).
+- [x] B2.2 `GuardiaService`: método para las guardias `ASIGNADA` de un profesor.
+- [x] B2.3 `ZonaProfesorController`: `GET /api/profesor/horario`, `/guardias`, `/ausencias`.
+- [x] B2.4 `NuevaAusenciaDTO` con validación + `POST /api/profesor/ausencias` (201). La `Ausencia` que recibe `AusenciaService.registrar` debe llevar el profesor cargado con `profesorService.buscarPorEmail`, no uno nuevo con solo el id: `registrar` lee `getProfesor().getUsuario().isActivo()` y daría un 500 en vez de un 400.
+- [x] B2.5 Postman: carpeta Profesor. Hecho cuando: un profesor crea una ausencia y la ve como `PENDIENTE`; el admin recibe 403 en `/api/profesor/**`.
+- [x] B2.6 Avisar al compañero de Android: **zona profesor disponible**.
 
 ## B3. API jefatura: día a día
 
-- [ ] B3.1 `AusenciaController`: `GET /api/admin/ausencias?estado=`, `POST` (registrar para un profesor), `POST /{id}/aceptar`, `POST /{id}/rechazar`.
+- [ ] B3.1 `AusenciaController`: `GET /api/admin/ausencias?estado=`, `POST` (registrar para un profesor), `POST /{id}/aceptar`, `POST /{id}/rechazar`. Montar la `Ausencia` en `AusenciaService` (hoy lo hace `ZonaProfesorController.registrarAusencia`) para que lo reutilicen el POST del profesor y el de jefatura. `profesorId` inexistente → 404; profesor desactivado → 400 «El profesor no está activo» (en B2 no se daba: un usuario desactivado recibe 401). Ordenar las ausencias por fecha y hora (hoy solo por fecha), también las de `/api/profesor/ausencias`.
 - [ ] B3.2 `GuardiasDelDiaDTO` + `GET /api/admin/guardias?fecha=` (por defecto hoy).
 - [ ] B3.3 `GET /api/admin/coberturas/{id}/candidatos` y `GET /api/admin/guardias/{id}/candidatos`. Comprobar también que cada cobertura de `03_datos_prueba.sql` tiene al menos un candidato (criterio pendiente de B1.3; con SQL ya se comprobó). Decidir si `buscarCandidatos` rechaza una cobertura que no está `PENDIENTE` o una guardia que no está `ASIGNADA`: el panel web lo comprobaba en el controlador y se pierde en B1.6 (`asignar` y `modificar` sí lo validan al guardar).
 - [ ] B3.4 `POST /api/admin/guardias` (asignar), `PUT /api/admin/guardias/{id}` (cambiar profesor), `POST /api/admin/guardias/{id}/cancelar`.
@@ -74,9 +74,9 @@ Leyenda: `[ ]` pendiente · `[~]` en curso o a medias · `[x]` hecha
 - [ ] B5.2 Tests de `GuardiaService.puedeRealizarGuardia` (cada motivo de descarte + caso válido).
 - [ ] B5.3 Tests de `AusenciaService.registrar` (fin de semana, horas al revés, solape).
 - [ ] B5.4 Test `@WebMvcTest` de seguridad (401 / 403 / 200) con `@MockitoBean`.
-- [ ] B5.5 Decidir si se permiten ausencias en fechas pasadas y aplicarlo.
+- [ ] B5.5 Decidir si se permiten ausencias en fechas pasadas y aplicarlo. Fijar también un límite: hoy `0001-01-01` entra y `+10000-01-03` da 500 (MariaDB rechaza la fecha). Y las horas con segundos o fracciones: MariaDB las redondea (`09:00:00.999999999` se guarda como `09:00:01`, pero el POST devuelve la hora sin redondear); truncarlas a minutos o rechazarlas.
 - [ ] B5.6 Sustituir `System.out.println` por logger.
-- [ ] B5.7 Repasar los mensajes de error que llegan a la app (claros, en español, sin detalles internos). Los 401 y 403 de Spring Security y el 404 de una ruta inexistente no pasan por `ApiErrores`: llegan con el JSON por defecto de Spring (`timestamp`, `status`, `error`, `path`), sin `mensaje`. Decidir si se unifican o si la app se guía solo por el código HTTP en esos casos.
+- [ ] B5.7 Repasar los mensajes de error que llegan a la app (claros, en español, sin detalles internos). Los 401 y 403 de Spring Security y el 404 de una ruta inexistente no pasan por `ApiErrores`: llegan con el JSON por defecto de Spring (`timestamp`, `status`, `error`, `path`), sin `mensaje`. Decidir si se unifican o si la app se guía solo por el código HTTP en esos casos. Igual pasa con el 405 (método no permitido), el 415 (`Content-Type` que no es JSON) y el 500. Además, con varios errores de validación `ApiErrores` devuelve el primero que da Hibernate Validator, sin un orden fijo (con `{}` sale «Selecciona la hora de fin» en vez de «Selecciona una fecha»).
 
 ## B6. Opcionales
 
@@ -113,3 +113,10 @@ Una línea por sesión: qué se hizo, qué decisiones se tomaron y qué queda a 
 | 2026-12-13 | B1.11 | `docs/postman/guardIA.postman_collection.json`: Basic del admin a nivel de colección (`adminPassword` se rellena en Postman, no va a git) y carpeta Auth con `auth/yo` como admin, profesora, sin credenciales y con contraseña mala. Las 4 pasan con `newman` contra una BD temporal; falta importarla en la app Postman. Siguiente: B1.12. |
 | 2026-12-13 | B1.12 | README: usuarios de prueba, cómo probar la API y conexión desde la app. `aitor-dev` subida (PR #1) y aviso de «login disponible» enviado al compañero de Android. Todas las tareas de B1 están hechas; siguiente: revisar la fase antes de empezar B2. |
 | 2026-12-13 | Revisión B1 | Fase cerrada. `./mvnw clean test` pasa sin BD; `auth/yo` comprobado desde cero contra una BD temporal (`00`→`03`): admin y profesora 200, sin credenciales y contraseña mala 401, 403 cruzado entre zonas, sin cookie de sesión. Anotado en B2.4 cargar el profesor con `buscarPorEmail` y en B5.7 que los 401/403/404 de Spring no llevan `mensaje`. Siguiente: B2.1. |
+| 2026-12-16 | B2.1 | `record` de salida `ProfesorDTO`, `GrupoDTO`, `HorarioDTO`, `AusenciaDTO`, `CoberturaDTO` y `GuardiaDTO`, con `desde(...)` y los relacionados anidados como DTO. Campos de `AusenciaDTO` añadidos a arquitectura.md §4.4. `./mvnw clean test` pasa; aún sin endpoints que los usen. Siguiente: B2.2. |
+| 2026-12-16 | B2.2 | `GuardiaService.listarAsignadasPorProfesor` sustituye a `listarPorProfesor` (devolvía también las canceladas y ya no lo llamaba nadie); borrado `GuardiaRepository.findByProfesorId`. `./mvnw clean test` pasa; se probará por HTTP en B2.3. Siguiente: B2.3. |
+| 2026-12-16 | B2.3 | `ZonaProfesorController` con `GET /api/profesor/horario`, `/guardias` y `/ausencias`. Las guardias salen por fecha (la más reciente primero) y hora. `./mvnw clean test` pasa; probado con `curl` contra una BD temporal: profesora 200 (sin las canceladas), admin 403, sin credenciales 401, usuario `PROFESOR` sin fila en `profesores` 404. Falta la prueba en Postman (B2.5). Siguiente: B2.4. |
+| 2026-12-16 | B2.4 | `NuevaAusenciaDTO` y `POST /api/profesor/ausencias` (201). El profesor sale del usuario autenticado; `id`, `estado` y `profesorId` del cuerpo se ignoran. `./mvnw clean test` pasa; probado con `curl` contra una BD temporal: 201 y aparece como `PENDIENTE`; 400 con `mensaje` (faltan datos, formato, observaciones de más de 500, fin de semana, horas al revés, solape); 401 y 403. Falta la prueba en Postman (B2.5). Siguiente: B2.5. |
+| 2026-12-16 | B2.5 | Carpeta Profesor en la colección (9 peticiones, con la autenticación de la profesora). La fecha de la nueva ausencia se calcula para que no solape, así que se puede lanzar varias veces; cada ejecución deja una ausencia `PENDIENTE`. La colección entera pasa dos veces seguidas con `newman` contra una BD temporal. Ana no tiene guardias en los datos de prueba: «mis guardias» se comprueba con contenido en B3.5. Siguiente: B2.6. |
+| 2026-12-16 | B2.6 | Marcada como hecha. Actualizados el reparto del equipo y la introducción de arquitectura.md. Todas las tareas de B2 están hechas; siguiente: revisar la fase antes de empezar B3. |
+| 2026-12-31 | Revisión B2 | Fase cerrada. `./mvnw clean test` pasa sin BD; la colección entera pasa dos veces con `newman` contra una BD temporal (`00`→`03`). Con `curl`: ningún DTO lleva contraseña ni entidades; `id`, `estado`, `profesorId` y `profesor` del cuerpo y `?profesorId=` se ignoran; el admin no entra en `/api/profesor/**` con ninguna variante de la ruta; desactivado 401; sin fila en `profesores` 404; con `open-in-view=false` las guardias salen con la cadena completa, sin las canceladas y en orden. Añadida a Postman «mis guardias» con Laura, que sí tiene una guardia en los datos de prueba (no hace falta esperar a B3.5). Reparto unificado: backend de Aitor y Juan Carlos. Confirmado el aviso de B2.6. Anotado en B3.1 (montar la ausencia en el servicio, 404/400 del `profesorId`, orden por hora), B5.5 (límite de fechas, el 500 con el año 10000 y los segundos) y B5.7 (405, 415, 500 y el orden de los mensajes de validación). Siguiente: B3.1. |
