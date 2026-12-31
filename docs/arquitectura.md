@@ -213,9 +213,9 @@ Convención: `GET` lista o consulta, `POST` crea o ejecuta una acción, `PUT` mo
 | PUT | `/api/admin/profesores/{id}` | `{nombre, apellidos, email, password?}` (vacía = no cambia) | `ProfesorDTO` |
 | POST | `/api/admin/profesores/{id}/activar` · `/desactivar` | | `204` |
 | GET | `/api/admin/grupos` | | `[GrupoDTO]` |
-| POST | `/api/admin/grupos` | `{nombre, etapa}` | `201 GrupoDTO` |
-| PUT | `/api/admin/grupos/{id}` | `{nombre, etapa}` | `GrupoDTO` |
-| POST | `/api/admin/grupos/{id}/activar` · `/desactivar` | | `204` |
+| POST | `/api/admin/grupos` | `{nombre, etapa}` (obligatorios, hasta 50 caracteres; se quitan los espacios de los extremos) | `201 GrupoDTO` (nombre repetido, sin distinguir mayúsculas → 400 «El grupo ya existe») |
+| PUT | `/api/admin/grupos/{id}` | `{nombre, etapa}` | `GrupoDTO` (grupo inexistente → 404; nombre de otro grupo → 400) |
+| POST | `/api/admin/grupos/{id}/activar` · `/desactivar` | | `204` (grupo inexistente → 404) |
 | GET | `/api/admin/horarios` | `?profesorId=` (opcional) | `[HorarioDTO]` |
 | POST | `/api/admin/horarios` | `{profesorId, grupoId, diaSemana, horaInicio, horaFin, materia}` | `201 HorarioDTO` |
 | PUT | `/api/admin/horarios/{id}` | igual que POST | `HorarioDTO` |
