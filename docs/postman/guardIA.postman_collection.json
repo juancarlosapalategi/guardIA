@@ -71,7 +71,12 @@
                   "    pm.expect(yo.email).to.eql(pm.variables.get('profesorEmail'));",
                   "    pm.expect(yo.rol).to.eql('PROFESOR');",
                   "    pm.expect(yo.profesorId).to.be.a('number');",
-                  "});"
+                  "});",
+                  "",
+                  "// La carpeta Jefatura registra una ausencia para este profesor",
+                  "if (pm.response.code === 200) {",
+                  "    pm.collectionVariables.set('profesorId', pm.response.json().profesorId);",
+                  "}"
                 ]
               }
             }
@@ -433,6 +438,322 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('403: el admin no entra en la zona profesor', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Jefatura",
+      "description": "Zona jefatura: día a día. Usa la autenticación del administrador (la de la colección). Necesita que antes se hayan ejecutado las carpetas Auth y Profesor.",
+      "item": [
+        {
+          "name": "ausencias (todas)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/ausencias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: la más reciente primero y, en el mismo día, por hora', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const lista = pm.response.json();",
+                  "    pm.expect(lista).to.be.an('array').that.is.not.empty;",
+                  "    for (let i = 1; i < lista.length; i++) {",
+                  "        const a = lista[i - 1], b = lista[i];",
+                  "        const enOrden = a.fecha > b.fecha || (a.fecha === b.fecha && a.horaInicio <= b.horaInicio);",
+                  "        pm.expect(enOrden, a.fecha + ' ' + a.horaInicio + ' antes que ' + b.fecha + ' ' + b.horaInicio).to.be.true;",
+                  "    }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ausencias pendientes",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/ausencias?estado=PENDIENTE"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: solo PENDIENTE', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const lista = pm.response.json();",
+                  "    pm.expect(lista).to.be.an('array').that.is.not.empty;",
+                  "    lista.forEach(a => pm.expect(a.estado).to.eql('PENDIENTE'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ausencias con estado no válido",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/ausencias?estado=FOO"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: estado no válido', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Estado no válido');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "registrar ausencia para un profesor",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{profesorId}},\n  \"fecha\": \"{{jefaturaFecha}}\",\n  \"horaInicio\": \"09:00\",\n  \"horaFin\": \"10:00\",\n  \"observaciones\": \"Registrada por jefatura desde Postman\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/ausencias"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Primer día de lunes a viernes después de hoy y de la última ausencia del profesor, para que no solape",
+                  "const hoy = new Date().toISOString().slice(0, 10);",
+                  "const ultima = pm.collectionVariables.get('ultimaFecha') || hoy;",
+                  "const dia = new Date((ultima > hoy ? ultima : hoy) + 'T00:00:00Z');",
+                  "do {",
+                  "    dia.setUTCDate(dia.getUTCDate() + 1);",
+                  "} while (dia.getUTCDay() === 0 || dia.getUTCDay() === 6);",
+                  "pm.collectionVariables.set('jefaturaFecha', dia.toISOString().slice(0, 10));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201: ausencia creada como PENDIENTE para ese profesor', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    const ausencia = pm.response.json();",
+                  "    pm.expect(ausencia.estado).to.eql('PENDIENTE');",
+                  "    pm.expect(ausencia.fecha).to.eql(pm.collectionVariables.get('jefaturaFecha'));",
+                  "    pm.expect(ausencia.profesor.id).to.eql(Number(pm.collectionVariables.get('profesorId')));",
+                  "});",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set('jefaturaAusenciaId', pm.response.json().id);",
+                  "    pm.collectionVariables.set('ultimaFecha', pm.response.json().fecha);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "registrar ausencia con profesor inexistente",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": 999999,\n  \"fecha\": \"{{jefaturaFecha}}\",\n  \"horaInicio\": \"09:00\",\n  \"horaFin\": \"10:00\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/ausencias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404: el profesor no existe', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Profesor no encontrado');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "registrar ausencia sin profesor",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fecha\": \"{{jefaturaFecha}}\",\n  \"horaInicio\": \"09:00\",\n  \"horaFin\": \"10:00\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/ausencias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: falta el profesor', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Selecciona un profesor');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "aceptar ausencia",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/admin/ausencias/{{jefaturaAusenciaId}}/aceptar"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204: ausencia aceptada', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "aceptar ausencia ya revisada",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/admin/ausencias/{{jefaturaAusenciaId}}/aceptar"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: ya está revisada', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('La ausencia ya ha sido revisada');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "rechazar ausencia",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/admin/ausencias/{{ausenciaId}}/rechazar"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Rechaza la ausencia que creó el profesor en la carpeta Profesor",
+                  "pm.test('204: ausencia rechazada', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ausencias rechazadas (aparece la rechazada)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/ausencias?estado=RECHAZADA"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: la ausencia rechazada está en la lista', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const id = Number(pm.collectionVariables.get('ausenciaId'));",
+                  "    const lista = pm.response.json();",
+                  "    lista.forEach(a => pm.expect(a.estado).to.eql('RECHAZADA'));",
+                  "    pm.expect(lista.find(a => a.id === id)).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "aceptar ausencia inexistente",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/admin/ausencias/999999/aceptar"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404: la ausencia no existe', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Ausencia no encontrada');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ausencias como profesor",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                { "key": "username", "value": "{{profesorEmail}}", "type": "string" },
+                { "key": "password", "value": "{{profesorPassword}}", "type": "string" }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/ausencias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403: un profesor no entra en la zona jefatura', function () {",
                   "    pm.response.to.have.status(403);",
                   "});"
                 ]
