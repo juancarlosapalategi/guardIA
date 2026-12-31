@@ -798,11 +798,12 @@
                   "    });",
                   "});",
                   "",
-                  "// La siguiente petición busca candidatos para una de estas coberturas",
+                  "// Candidatos y asignación usan la primera de estas coberturas; la segunda, para probar un profesor no disponible",
                   "if (pm.response.code === 200) {",
                   "    const id = Number(pm.collectionVariables.get('jefaturaAusenciaId'));",
-                  "    const cobertura = pm.response.json().coberturasPendientes.find(c => c.ausenciaId === id);",
-                  "    if (cobertura) pm.collectionVariables.set('jefaturaCoberturaId', cobertura.id);",
+                  "    const coberturas = pm.response.json().coberturasPendientes.filter(c => c.ausenciaId === id);",
+                  "    if (coberturas.length > 0) pm.collectionVariables.set('jefaturaCoberturaId', coberturas[0].id);",
+                  "    if (coberturas.length > 1) pm.collectionVariables.set('jefaturaCobertura2Id', coberturas[1].id);",
                   "}"
                 ]
               }
@@ -937,7 +938,13 @@
                   "        pm.expect(p.id).to.not.eql(Number(pm.collectionVariables.get('profesorId')));",
                   "        pm.expect(p.activo).to.be.true;",
                   "    });",
-                  "});"
+                  "});",
+                  "",
+                  "// «asignar guardia» se la da al primer candidato",
+                  "if (pm.response.code === 200 && pm.response.json().length > 0) {",
+                  "    pm.collectionVariables.set('jefaturaSustitutoId', pm.response.json()[0].id);",
+                  "    pm.collectionVariables.set('jefaturaSustitutoEmail', pm.response.json()[0].email);",
+                  "}"
                 ]
               }
             }
@@ -1054,6 +1061,716 @@
                 "exec": [
                   "pm.test('403: un profesor no entra en la zona jefatura', function () {",
                   "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "asignar guardia",
+          "description": "La primera cobertura de la ausencia aceptada en esta carpeta, al primero de sus candidatos.",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"coberturaId\": {{jefaturaCoberturaId}},\n  \"profesorId\": {{jefaturaSustitutoId}}\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/guardias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201: guardia ASIGNADA al candidato y la cobertura pasa a CUBIERTA', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    const guardia = pm.response.json();",
+                  "    pm.expect(guardia.estado).to.eql('ASIGNADA');",
+                  "    pm.expect(guardia.profesor.id).to.eql(Number(pm.collectionVariables.get('jefaturaSustitutoId')));",
+                  "    pm.expect(guardia.cobertura.id).to.eql(Number(pm.collectionVariables.get('jefaturaCoberturaId')));",
+                  "    pm.expect(guardia.cobertura.estado).to.eql('CUBIERTA');",
+                  "});",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set('jefaturaGuardiaId', pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "asignar una cobertura ya cubierta",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"coberturaId\": {{jefaturaCoberturaId}},\n  \"profesorId\": {{jefaturaSustitutoId}}\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/guardias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: la cobertura no está pendiente', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('La cobertura no está pendiente');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "asignar al profesor ausente",
+          "description": "Otra cobertura de la misma ausencia: el profesor ausente no puede cubrirla.",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"coberturaId\": {{jefaturaCobertura2Id}},\n  \"profesorId\": {{profesorId}}\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/guardias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: el profesor no está disponible', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('El profesor no está disponible');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "asignar con profesor inexistente",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"coberturaId\": {{jefaturaCobertura2Id}},\n  \"profesorId\": 999999\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/guardias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404: el profesor no existe', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Profesor no encontrado');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "asignar con cobertura inexistente",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"coberturaId\": 999999,\n  \"profesorId\": {{jefaturaSustitutoId}}\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/guardias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404: la cobertura no existe', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Cobertura no encontrada');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "asignar sin cobertura",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{jefaturaSustitutoId}}\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/guardias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: falta la cobertura', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Selecciona una cobertura');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "asignar como profesor",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                { "key": "username", "value": "{{profesorEmail}}", "type": "string" },
+                { "key": "password", "value": "{{profesorPassword}}", "type": "string" }
+              ]
+            },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"coberturaId\": {{jefaturaCobertura2Id}},\n  \"profesorId\": {{jefaturaSustitutoId}}\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/guardias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403: un profesor no entra en la zona jefatura', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "el sustituto ve la guardia",
+          "description": "Con las credenciales del profesor al que se acaba de asignar (todos los de prueba usan profesorPassword).",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                { "key": "username", "value": "{{jefaturaSustitutoEmail}}", "type": "string" },
+                { "key": "password", "value": "{{profesorPassword}}", "type": "string" }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/profesor/guardias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: el sustituto tiene la guardia entre las suyas', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const id = Number(pm.collectionVariables.get('jefaturaGuardiaId'));",
+                  "    const guardia = pm.response.json().find(g => g.id === id);",
+                  "    pm.expect(guardia).to.not.be.undefined;",
+                  "    pm.expect(guardia.estado).to.eql('ASIGNADA');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "guardias del día con la guardia asignada",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/guardias?fecha={{jefaturaFecha}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: la guardia sale en guardias y su cobertura ya no está pendiente', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const dia = pm.response.json();",
+                  "    const guardiaId = Number(pm.collectionVariables.get('jefaturaGuardiaId'));",
+                  "    const coberturaId = Number(pm.collectionVariables.get('jefaturaCoberturaId'));",
+                  "    pm.expect(dia.guardias.find(g => g.id === guardiaId)).to.not.be.undefined;",
+                  "    pm.expect(dia.coberturasPendientes.find(c => c.id === coberturaId)).to.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "candidatos para cambiar la guardia asignada",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/guardias/{{jefaturaGuardiaId}}/candidatos"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: hay candidatos y no sale el sustituto actual', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const candidatos = pm.response.json();",
+                  "    pm.expect(candidatos).to.be.an('array').that.is.not.empty;",
+                  "    const actual = Number(pm.collectionVariables.get('jefaturaSustitutoId'));",
+                  "    candidatos.forEach(p => pm.expect(p.id).to.not.eql(actual));",
+                  "});",
+                  "",
+                  "// «cambiar el profesor de la guardia» se la pasa al primero",
+                  "if (pm.response.code === 200 && pm.response.json().length > 0) {",
+                  "    pm.collectionVariables.set('jefaturaNuevoSustitutoId', pm.response.json()[0].id);",
+                  "    pm.collectionVariables.set('jefaturaNuevoSustitutoEmail', pm.response.json()[0].email);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cambiar al profesor que ya la tiene",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{jefaturaSustitutoId}}\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/guardias/{{jefaturaGuardiaId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: el profesor ya tiene esta guardia', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('El profesor ya tiene esta guardia');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cambiar al profesor ausente",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{profesorId}}\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/guardias/{{jefaturaGuardiaId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: el profesor no está disponible', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('El profesor no está disponible');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cambiar con profesor inexistente",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": 999999\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/guardias/{{jefaturaGuardiaId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404: el profesor no existe', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Profesor no encontrado');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cambiar una guardia inexistente",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{jefaturaNuevoSustitutoId}}\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/guardias/999999"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404: la guardia no existe', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Guardia no encontrada');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cambiar sin profesor",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/guardias/{{jefaturaGuardiaId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: falta el profesor', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Selecciona un profesor');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cambiar el profesor de la guardia",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{jefaturaNuevoSustitutoId}}\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/guardias/{{jefaturaGuardiaId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: la misma guardia, ahora con el nuevo sustituto', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const guardia = pm.response.json();",
+                  "    pm.expect(guardia.id).to.eql(Number(pm.collectionVariables.get('jefaturaGuardiaId')));",
+                  "    pm.expect(guardia.estado).to.eql('ASIGNADA');",
+                  "    pm.expect(guardia.profesor.id).to.eql(Number(pm.collectionVariables.get('jefaturaNuevoSustitutoId')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "el sustituto anterior ya no la ve",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                { "key": "username", "value": "{{jefaturaSustitutoEmail}}", "type": "string" },
+                { "key": "password", "value": "{{profesorPassword}}", "type": "string" }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/profesor/guardias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: el sustituto anterior ya no tiene la guardia', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const id = Number(pm.collectionVariables.get('jefaturaGuardiaId'));",
+                  "    pm.expect(pm.response.json().find(g => g.id === id)).to.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "el nuevo sustituto ve la guardia",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                { "key": "username", "value": "{{jefaturaNuevoSustitutoEmail}}", "type": "string" },
+                { "key": "password", "value": "{{profesorPassword}}", "type": "string" }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/profesor/guardias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: el nuevo sustituto tiene la guardia entre las suyas', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const id = Number(pm.collectionVariables.get('jefaturaGuardiaId'));",
+                  "    const guardia = pm.response.json().find(g => g.id === id);",
+                  "    pm.expect(guardia).to.not.be.undefined;",
+                  "    pm.expect(guardia.estado).to.eql('ASIGNADA');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cancelar como profesor",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                { "key": "username", "value": "{{profesorEmail}}", "type": "string" },
+                { "key": "password", "value": "{{profesorPassword}}", "type": "string" }
+              ]
+            },
+            "method": "POST",
+            "url": "{{baseUrl}}/api/admin/guardias/{{jefaturaGuardiaId}}/cancelar"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403: un profesor no entra en la zona jefatura', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cancelar guardia",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/admin/guardias/{{jefaturaGuardiaId}}/cancelar"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204: guardia cancelada', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cancelar una guardia ya cancelada",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/admin/guardias/{{jefaturaGuardiaId}}/cancelar"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: ya está cancelada', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('La guardia ya está cancelada');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cancelar una guardia inexistente",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/admin/guardias/999999/cancelar"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404: la guardia no existe', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Guardia no encontrada');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "el nuevo sustituto ya no la ve",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                { "key": "username", "value": "{{jefaturaNuevoSustitutoEmail}}", "type": "string" },
+                { "key": "password", "value": "{{profesorPassword}}", "type": "string" }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/profesor/guardias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: el nuevo sustituto ya no tiene la guardia', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const id = Number(pm.collectionVariables.get('jefaturaGuardiaId'));",
+                  "    pm.expect(pm.response.json().find(g => g.id === id)).to.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "guardias del día: la cobertura vuelve a pendientes",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/guardias?fecha={{jefaturaFecha}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: la cobertura vuelve a estar pendiente y la guardia ya no sale', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const dia = pm.response.json();",
+                  "    const guardiaId = Number(pm.collectionVariables.get('jefaturaGuardiaId'));",
+                  "    const coberturaId = Number(pm.collectionVariables.get('jefaturaCoberturaId'));",
+                  "    const cobertura = dia.coberturasPendientes.find(c => c.id === coberturaId);",
+                  "    pm.expect(cobertura).to.not.be.undefined;",
+                  "    pm.expect(cobertura.estado).to.eql('PENDIENTE');",
+                  "    pm.expect(dia.guardias.find(g => g.id === guardiaId)).to.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "candidatos de una guardia cancelada",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/guardias/{{jefaturaGuardiaId}}/candidatos"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: la guardia no está asignada', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('La guardia no está asignada');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cambiar una guardia cancelada",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{jefaturaSustitutoId}}\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/guardias/{{jefaturaGuardiaId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: la guardia no está asignada', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('La guardia no está asignada');",
                   "});"
                 ]
               }
