@@ -229,6 +229,7 @@
                   "if (pm.response.code === 200 && pm.response.json().length > 0) {",
                   "    pm.collectionVariables.set('guardiaId', pm.response.json()[0].id);",
                   "    pm.collectionVariables.set('guardiaFecha', pm.response.json()[0].cobertura.fecha);",
+                  "    pm.collectionVariables.set('guardiaCoberturaId', pm.response.json()[0].cobertura.id);",
                   "}"
                 ]
               }
@@ -795,7 +796,14 @@
                   "        pm.expect(g.estado).to.eql('ASIGNADA');",
                   "        pm.expect(g.cobertura.fecha).to.eql(fecha);",
                   "    });",
-                  "});"
+                  "});",
+                  "",
+                  "// La siguiente petición busca candidatos para una de estas coberturas",
+                  "if (pm.response.code === 200) {",
+                  "    const id = Number(pm.collectionVariables.get('jefaturaAusenciaId'));",
+                  "    const cobertura = pm.response.json().coberturasPendientes.find(c => c.ausenciaId === id);",
+                  "    if (cobertura) pm.collectionVariables.set('jefaturaCoberturaId', cobertura.id);",
+                  "}"
                 ]
               }
             }
@@ -893,6 +901,150 @@
             },
             "method": "GET",
             "url": "{{baseUrl}}/api/admin/guardias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403: un profesor no entra en la zona jefatura', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "candidatos de una cobertura pendiente",
+          "description": "Una de las coberturas de la ausencia aceptada en esta carpeta.",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/coberturas/{{jefaturaCoberturaId}}/candidatos"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: hay candidatos y el profesor ausente no es uno de ellos', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const candidatos = pm.response.json();",
+                  "    pm.expect(candidatos).to.be.an('array').that.is.not.empty;",
+                  "    candidatos.forEach(p => {",
+                  "        pm.expect(p.id).to.not.eql(Number(pm.collectionVariables.get('profesorId')));",
+                  "        pm.expect(p.activo).to.be.true;",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "candidatos para cambiar una guardia",
+          "description": "La guardia de Laura (carpeta Profesor): ni Laura ni la profesora ausente salen como candidatas.",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/guardias/{{guardiaId}}/candidatos"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: sin el sustituto actual ni el ausente', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const candidatos = pm.response.json();",
+                  "    pm.expect(candidatos).to.be.an('array').that.is.not.empty;",
+                  "    candidatos.forEach(p => {",
+                  "        pm.expect(p.email).to.not.eql(pm.variables.get('sustitutaEmail'));",
+                  "        pm.expect(p.email).to.not.eql(pm.variables.get('profesorEmail'));",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "candidatos de una cobertura ya cubierta",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/coberturas/{{guardiaCoberturaId}}/candidatos"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: la cobertura no está pendiente', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('La cobertura no está pendiente');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "candidatos de una cobertura inexistente",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/coberturas/999999/candidatos"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404: la cobertura no existe', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Cobertura no encontrada');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "candidatos de una guardia inexistente",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/guardias/999999/candidatos"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404: la guardia no existe', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Guardia no encontrada');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "candidatos como profesor",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                { "key": "username", "value": "{{profesorEmail}}", "type": "string" },
+                { "key": "password", "value": "{{profesorPassword}}", "type": "string" }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/coberturas/{{jefaturaCoberturaId}}/candidatos"
           },
           "event": [
             {
