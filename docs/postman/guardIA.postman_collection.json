@@ -223,7 +223,13 @@
                   "        pm.expect(g.cobertura.grupo.nombre).to.be.a('string');",
                   "        pm.expect(g.cobertura.profesorAusente.email).to.not.eql(pm.variables.get('sustitutaEmail'));",
                   "    });",
-                  "});"
+                  "});",
+                  "",
+                  "// La carpeta Jefatura busca esta guardia en las guardias de su día",
+                  "if (pm.response.code === 200 && pm.response.json().length > 0) {",
+                  "    pm.collectionVariables.set('guardiaId', pm.response.json()[0].id);",
+                  "    pm.collectionVariables.set('guardiaFecha', pm.response.json()[0].cobertura.fecha);",
+                  "}"
                 ]
               }
             }
@@ -529,7 +535,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"profesorId\": {{profesorId}},\n  \"fecha\": \"{{jefaturaFecha}}\",\n  \"horaInicio\": \"09:00\",\n  \"horaFin\": \"10:00\",\n  \"observaciones\": \"Registrada por jefatura desde Postman\"\n}",
+              "raw": "{\n  \"profesorId\": {{profesorId}},\n  \"fecha\": \"{{jefaturaFecha}}\",\n  \"horaInicio\": \"09:00\",\n  \"horaFin\": \"13:30\",\n  \"observaciones\": \"Registrada por jefatura desde Postman (día completo: al aceptarla genera coberturas)\"\n}",
               "options": { "raw": { "language": "json" } }
             },
             "url": "{{baseUrl}}/api/admin/ausencias"
@@ -746,6 +752,147 @@
             },
             "method": "GET",
             "url": "{{baseUrl}}/api/admin/ausencias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403: un profesor no entra en la zona jefatura', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "guardias del día de la ausencia aceptada",
+          "description": "Al aceptar la ausencia de día completo registrada antes, se crean sus coberturas: salen como pendientes en su fecha.",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/guardias?fecha={{jefaturaFecha}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: las coberturas de la ausencia aceptada están pendientes, por hora', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const dia = pm.response.json();",
+                  "    const fecha = pm.collectionVariables.get('jefaturaFecha');",
+                  "    const id = Number(pm.collectionVariables.get('jefaturaAusenciaId'));",
+                  "    pm.expect(dia.coberturasPendientes.filter(c => c.ausenciaId === id)).to.not.be.empty;",
+                  "    dia.coberturasPendientes.forEach((c, i, lista) => {",
+                  "        pm.expect(c.estado).to.eql('PENDIENTE');",
+                  "        pm.expect(c.fecha).to.eql(fecha);",
+                  "        if (i > 0) pm.expect(lista[i - 1].horaInicio <= c.horaInicio).to.be.true;",
+                  "    });",
+                  "    dia.guardias.forEach(g => {",
+                  "        pm.expect(g.estado).to.eql('ASIGNADA');",
+                  "        pm.expect(g.cobertura.fecha).to.eql(fecha);",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "guardias del día con una guardia asignada",
+          "description": "El día de la guardia de Laura (carpeta Profesor): la guardia sale en guardias y su cobertura no sale como pendiente.",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/guardias?fecha={{guardiaFecha}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: la guardia está asignada y su cobertura no está pendiente', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const dia = pm.response.json();",
+                  "    const fecha = pm.collectionVariables.get('guardiaFecha');",
+                  "    const guardia = dia.guardias.find(g => g.id === Number(pm.collectionVariables.get('guardiaId')));",
+                  "    pm.expect(guardia).to.not.be.undefined;",
+                  "    pm.expect(guardia.profesor.email).to.eql(pm.variables.get('sustitutaEmail'));",
+                  "    pm.expect(dia.coberturasPendientes.find(c => c.id === guardia.cobertura.id)).to.be.undefined;",
+                  "    dia.guardias.forEach((g, i, lista) => {",
+                  "        pm.expect(g.estado).to.eql('ASIGNADA');",
+                  "        pm.expect(g.cobertura.fecha).to.eql(fecha);",
+                  "        if (i > 0) pm.expect(lista[i - 1].cobertura.horaInicio <= g.cobertura.horaInicio).to.be.true;",
+                  "    });",
+                  "    dia.coberturasPendientes.forEach(c => pm.expect(c.fecha).to.eql(fecha));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "guardias sin fecha (hoy)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/guardias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: las dos listas, todas del mismo día', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const dia = pm.response.json();",
+                  "    pm.expect(dia.coberturasPendientes).to.be.an('array');",
+                  "    pm.expect(dia.guardias).to.be.an('array');",
+                  "    const fechas = dia.coberturasPendientes.map(c => c.fecha)",
+                  "            .concat(dia.guardias.map(g => g.cobertura.fecha));",
+                  "    pm.expect(new Set(fechas).size).to.be.at.most(1);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "guardias con fecha mal escrita",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/guardias?fecha=14-12-2026"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: la fecha va como 2026-12-14', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Datos con formato incorrecto');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "guardias como profesor",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                { "key": "username", "value": "{{profesorEmail}}", "type": "string" },
+                { "key": "password", "value": "{{profesorPassword}}", "type": "string" }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/guardias"
           },
           "event": [
             {
