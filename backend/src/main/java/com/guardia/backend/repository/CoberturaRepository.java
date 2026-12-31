@@ -14,7 +14,8 @@ public interface CoberturaRepository
 
     List<Cobertura> findByAusenciaFecha(LocalDate fecha);
 
-    List<Cobertura> findByAusenciaFechaAndEstado(
+    // Por hora y, a la misma hora, por grupo
+    List<Cobertura> findByAusenciaFechaAndEstadoOrderByHoraInicioAscGrupoNombreAsc(
             LocalDate fecha, String estado);
 
     boolean existsByAusenciaId(Long ausenciaId);

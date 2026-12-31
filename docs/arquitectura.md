@@ -196,7 +196,7 @@ Convención: `GET` lista o consulta, `POST` crea o ejecuta una acción, `PUT` mo
 | POST | `/api/admin/ausencias` | `{profesorId, fecha, horaInicio, horaFin, observaciones}` | `201 AusenciaDTO` (`profesorId` inexistente → 404; profesor desactivado → 400) |
 | POST | `/api/admin/ausencias/{id}/aceptar` | | `204` |
 | POST | `/api/admin/ausencias/{id}/rechazar` | | `204` |
-| GET | `/api/admin/guardias` | `?fecha=2026-12-14` (por defecto hoy) | `{coberturasPendientes:[CoberturaDTO], guardias:[GuardiaDTO]}` |
+| GET | `/api/admin/guardias` | `?fecha=2026-12-14` (por defecto hoy) | `{coberturasPendientes:[CoberturaDTO], guardias:[GuardiaDTO]}` (`guardias` solo `ASIGNADA`: al cancelar una, su cobertura vuelve a `coberturasPendientes`; las dos listas por hora de inicio) |
 | GET | `/api/admin/coberturas/{id}/candidatos` | | `[ProfesorDTO]` |
 | POST | `/api/admin/guardias` | `{coberturaId, profesorId}` | `201 GuardiaDTO` |
 | GET | `/api/admin/guardias/{id}/candidatos` | | `[ProfesorDTO]` (para cambiar el profesor) |

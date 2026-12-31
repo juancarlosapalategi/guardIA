@@ -56,8 +56,10 @@ public class GuardiaService {
                         profesorId, "ASIGNADA");
     }
 
-    public List<Guardia> listarPorFecha(LocalDate fecha) {
-        return guardiaRepository.findByCoberturaAusenciaFecha(fecha);
+    public List<Guardia> listarAsignadasPorFecha(LocalDate fecha) {
+        return guardiaRepository
+                .findByCoberturaAusenciaFechaAndEstadoOrderByCoberturaHoraInicioAscCoberturaGrupoNombreAsc(
+                        fecha, "ASIGNADA");
     }
 
     /**
