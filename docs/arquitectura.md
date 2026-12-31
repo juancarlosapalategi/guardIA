@@ -185,15 +185,15 @@ Convención: `GET` lista o consulta, `POST` crea o ejecuta una acción, `PUT` mo
 |---|---|---|---|
 | GET | `/api/profesor/horario` | | `[HorarioDTO]` |
 | GET | `/api/profesor/guardias` | | `[GuardiaDTO]` (solo `ASIGNADA`) |
-| GET | `/api/profesor/ausencias` | | `[AusenciaDTO]` |
+| GET | `/api/profesor/ausencias` | | `[AusenciaDTO]` (la más reciente primero; en el mismo día, por hora) |
 | POST | `/api/profesor/ausencias` | `{fecha, horaInicio, horaFin, observaciones}` | `201 AusenciaDTO` |
 
 **Zona jefatura: día a día** (rol `ADMIN`)
 
 | Método | Ruta | Cuerpo / parámetros | Respuesta |
 |---|---|---|---|
-| GET | `/api/admin/ausencias` | `?estado=PENDIENTE` (opcional) | `[AusenciaDTO]` |
-| POST | `/api/admin/ausencias` | `{profesorId, fecha, horaInicio, horaFin, observaciones}` | `201 AusenciaDTO` |
+| GET | `/api/admin/ausencias` | `?estado=` (opcional): `PENDIENTE`, `ACEPTADA` o `RECHAZADA`; otro valor → 400 | `[AusenciaDTO]` (la más reciente primero; en el mismo día, por hora) |
+| POST | `/api/admin/ausencias` | `{profesorId, fecha, horaInicio, horaFin, observaciones}` | `201 AusenciaDTO` (`profesorId` inexistente → 404; profesor desactivado → 400) |
 | POST | `/api/admin/ausencias/{id}/aceptar` | | `204` |
 | POST | `/api/admin/ausencias/{id}/rechazar` | | `204` |
 | GET | `/api/admin/guardias` | `?fecha=2026-12-14` (por defecto hoy) | `{coberturasPendientes:[CoberturaDTO], guardias:[GuardiaDTO]}` |

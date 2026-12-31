@@ -11,16 +11,18 @@ public interface AusenciaRepository extends JpaRepository<Ausencia, Long> {
 
     List<Ausencia> findByFecha(LocalDate fecha);
 
-    List<Ausencia> findByEstado(String estado);
-
     List<Ausencia> findByProfesorIdAndFecha(
             Long profesorId, LocalDate fecha);
 
     List<Ausencia> findByFechaAndEstado(
             LocalDate fecha, String estado);
 
-    List<Ausencia> findByProfesorIdOrderByFechaDesc(
+    // Las listas salen con la más reciente primero y, en el mismo día, por hora
+    List<Ausencia> findByProfesorIdOrderByFechaDescHoraInicioAsc(
             Long profesorId);
 
-    List<Ausencia> findAllByOrderByFechaDesc();
+    List<Ausencia> findByEstadoOrderByFechaDescHoraInicioAsc(
+            String estado);
+
+    List<Ausencia> findAllByOrderByFechaDescHoraInicioAsc();
 }

@@ -82,14 +82,12 @@ public class ZonaProfesorController {
     public AusenciaDTO registrarAusencia(Principal principal,
                                          @Valid @RequestBody NuevaAusenciaDTO datos) {
 
-        Ausencia ausencia = new Ausencia();
-        ausencia.setProfesor(profesorActual(principal));
-        ausencia.setFecha(datos.fecha());
-        ausencia.setHoraInicio(datos.horaInicio());
-        ausencia.setHoraFin(datos.horaFin());
-        ausencia.setObservaciones(datos.observaciones());
+        Ausencia ausencia = ausenciaService.registrar(
+                profesorActual(principal).getId(),
+                datos.fecha(), datos.horaInicio(), datos.horaFin(),
+                datos.observaciones());
 
-        return AusenciaDTO.desde(ausenciaService.registrar(ausencia));
+        return AusenciaDTO.desde(ausencia);
     }
 
     private Profesor profesorActual(Principal principal) {
