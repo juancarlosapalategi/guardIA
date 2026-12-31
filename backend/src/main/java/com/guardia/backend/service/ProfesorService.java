@@ -9,6 +9,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 @Service
@@ -61,6 +62,8 @@ public class ProfesorService {
             throw new IllegalArgumentException("La contraseña es obligatoria");
         }
 
+        comprobarLongitudContrasena(password);
+
         Usuario usuario = new Usuario();
 
         usuario.setNombre(nombre);
@@ -91,10 +94,18 @@ public class ProfesorService {
 
         Usuario usuario = profesor.getUsuario();
 
-        if (!usuario.getEmail().equalsIgnoreCase(email)
-                && usuarioRepository.existsByEmail(email)) {
+        // La BD compara sin distinguir mayúsculas ni tildes: si el que ya
+        // tiene ese correo es este mismo usuario, no es un repetido.
+        boolean loTieneOtro = usuarioRepository.findByEmail(email)
+                .filter(otro -> !otro.getId().equals(usuario.getId()))
+                .isPresent();
 
+        if (loTieneOtro) {
             throw new IllegalArgumentException("El correo ya está registrado");
+        }
+
+        if (password != null && !password.isBlank()) {
+            comprobarLongitudContrasena(password);
         }
 
         usuario.setNombre(nombre);
@@ -118,6 +129,15 @@ public class ProfesorService {
     @Transactional
     public void desactivar(Long id) {
         cambiarEstado(id, false);
+    }
+
+    // BCrypt solo admite 72 bytes: con tildes o eñes caben menos caracteres.
+    private void comprobarLongitudContrasena(String password) {
+
+        if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new IllegalArgumentException(
+                    "La contraseña no puede superar los 72 bytes (las tildes y las eñes ocupan 2)");
+        }
     }
 
     private void cambiarEstado(Long id, boolean activo) {

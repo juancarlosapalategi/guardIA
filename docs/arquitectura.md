@@ -209,12 +209,12 @@ Convención: `GET` lista o consulta, `POST` crea o ejecuta una acción, `PUT` mo
 |---|---|---|---|
 | GET | `/api/admin/profesores` | | `[ProfesorDTO]` (con `email` y `activo`; nunca la contraseña; por apellidos) |
 | GET | `/api/admin/profesores/{id}` | | `ProfesorDTO` (inexistente → 404) |
-| POST | `/api/admin/profesores` | `{nombre, apellidos, email, password}` (nombre y apellidos hasta 100 caracteres, correo válido hasta 150, contraseña hasta 72) | `201 ProfesorDTO` (correo ya registrado → 400 «El correo ya está registrado»; sin contraseña → 400 «La contraseña es obligatoria») |
-| PUT | `/api/admin/profesores/{id}` | `{nombre, apellidos, email, password?}` (vacía o ausente = no cambia) | `ProfesorDTO` (profesor inexistente → 404; correo de otro usuario → 400) |
+| POST | `/api/admin/profesores` | `{nombre, apellidos, email, password}` (nombre y apellidos hasta 100 caracteres, correo válido hasta 150, contraseña de hasta 72 **bytes** en UTF-8: con tildes o eñes caben menos caracteres) | `201 ProfesorDTO` (correo ya registrado → 400 «El correo ya está registrado»; sin contraseña → 400 «La contraseña es obligatoria»; de más de 72 bytes → 400 «La contraseña no puede superar los 72 bytes (las tildes y las eñes ocupan 2)») |
+| PUT | `/api/admin/profesores/{id}` | `{nombre, apellidos, email, password?}` (vacía o ausente = no cambia; mismo límite de 72 bytes) | `ProfesorDTO` (profesor inexistente → 404; correo de otro usuario → 400; contraseña de más de 72 bytes → 400). Cambiar solo las mayúsculas o las tildes del propio correo es válido |
 | POST | `/api/admin/profesores/{id}/activar` · `/desactivar` | | `204` (profesor inexistente → 404). Al desactivar se cancelan sus guardias `ASIGNADA` desde hoy: sus coberturas vuelven a `PENDIENTE`. Sus ausencias pendientes no cambian y deja de poder entrar (401) |
 | GET | `/api/admin/grupos` | | `[GrupoDTO]` |
 | POST | `/api/admin/grupos` | `{nombre, etapa}` (obligatorios, hasta 50 caracteres; se quitan los espacios de los extremos) | `201 GrupoDTO` (nombre repetido, sin distinguir mayúsculas → 400 «El grupo ya existe») |
-| PUT | `/api/admin/grupos/{id}` | `{nombre, etapa}` | `GrupoDTO` (grupo inexistente → 404; nombre de otro grupo → 400) |
+| PUT | `/api/admin/grupos/{id}` | `{nombre, etapa}` | `GrupoDTO` (grupo inexistente → 404; nombre de otro grupo → 400). Cambiar solo las mayúsculas o las tildes del propio nombre es válido |
 | POST | `/api/admin/grupos/{id}/activar` · `/desactivar` | | `204` (grupo inexistente → 404) |
 | GET | `/api/admin/horarios` | `?profesorId=` (opcional; si no existe, lista vacía) | `[HorarioDTO]` (por día y hora de inicio) |
 | POST | `/api/admin/horarios` | `{profesorId, grupoId, diaSemana, horaInicio, horaFin, materia}` (todo obligatorio; `diaSemana` de 1 a 5, materia hasta 100 caracteres) | `201 HorarioDTO` (profesor o grupo inexistente → 404; 400 si el día no es válido, las horas están al revés o el profesor o el grupo ya tienen una clase que solapa) |

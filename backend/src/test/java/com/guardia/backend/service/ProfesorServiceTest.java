@@ -94,10 +94,73 @@ class ProfesorServiceTest {
     @Test
     void modificarRechazaElCorreoDeOtroUsuario() {
         when(profesorRepository.findById(1L)).thenReturn(Optional.of(profesor("ana@centro.es")));
-        when(usuarioRepository.existsByEmail("luis@centro.es")).thenReturn(true);
+        when(usuarioRepository.findByEmail("luis@centro.es"))
+                .thenReturn(Optional.of(usuarioConId(2L, "luis@centro.es")));
 
         assertThrows(IllegalArgumentException.class,
                 () -> profesorService.modificar(1L, "Ana", "Pérez", "luis@centro.es", null));
+        verify(usuarioRepository, never()).save(any());
+    }
+
+    // La BD no distingue tildes: «jose@» y «josé@» son el mismo correo para ella,
+    // pero el usuario que lo tiene es este mismo.
+    @Test
+    void modificarPermiteCambiarSoloLasTildesDelPropioCorreo() {
+        Profesor profesor = profesor("jose@centro.es");
+        when(profesorRepository.findById(1L)).thenReturn(Optional.of(profesor));
+        when(usuarioRepository.findByEmail("josé@centro.es"))
+                .thenReturn(Optional.of(profesor.getUsuario()));
+
+        profesorService.modificar(1L, "José", "Pérez", "josé@centro.es", null);
+
+        assertEquals("josé@centro.es", profesor.getUsuario().getEmail());
+    }
+
+    @Test
+    void modificarRechazaElCorreoDeOtroUsuarioConOtrasTildes() {
+        when(profesorRepository.findById(1L)).thenReturn(Optional.of(profesor("ana@centro.es")));
+        when(usuarioRepository.findByEmail("josé@centro.es"))
+                .thenReturn(Optional.of(usuarioConId(2L, "jose@centro.es")));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> profesorService.modificar(1L, "Ana", "Pérez", "josé@centro.es", null));
+        verify(usuarioRepository, never()).save(any());
+    }
+
+    @Test
+    void crearRechazaUnaContrasenaDeMasDe72Bytes() {
+        String enie37 = "ñ".repeat(37); // 37 caracteres, 74 bytes en UTF-8
+
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> profesorService.crear("Ana", "Pérez", "ana@centro.es", enie37));
+
+        assertEquals("La contraseña no puede superar los 72 bytes (las tildes y las eñes ocupan 2)",
+                e.getMessage());
+        verify(passwordEncoder, never()).encode(any());
+        verify(profesorRepository, never()).save(any());
+    }
+
+    @Test
+    void crearAdmiteUnaContrasenaDeExactamente72Bytes() {
+        String p72 = "p".repeat(72);
+        when(passwordEncoder.encode(p72)).thenReturn("hash");
+        when(profesorRepository.save(any(Profesor.class))).thenAnswer(i -> i.getArgument(0));
+
+        Profesor profesor = profesorService.crear("Ana", "Pérez", "ana@centro.es", p72);
+
+        assertEquals("hash", profesor.getUsuario().getPassword());
+    }
+
+    @Test
+    void modificarRechazaUnaContrasenaDeMasDe72Bytes() {
+        Profesor profesor = profesor("ana@centro.es");
+        when(profesorRepository.findById(1L)).thenReturn(Optional.of(profesor));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> profesorService.modificar(1L, "Ana", "Pérez", "ana@centro.es", "ñ".repeat(37)));
+
+        assertEquals("hash", profesor.getUsuario().getPassword());
+        verify(passwordEncoder, never()).encode(any());
         verify(usuarioRepository, never()).save(any());
     }
 
@@ -145,8 +208,15 @@ class ProfesorServiceTest {
         assertTrue(profesor.getUsuario().isActivo());
     }
 
+    private Usuario usuarioConId(Long id, String email) {
+        Usuario usuario = profesor(email).getUsuario();
+        usuario.setId(id);
+        return usuario;
+    }
+
     private Profesor profesor(String email) {
         Usuario usuario = new Usuario();
+        usuario.setId(1L);
         usuario.setNombre("Ana");
         usuario.setApellidos("Pérez");
         usuario.setEmail(email);

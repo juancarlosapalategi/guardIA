@@ -53,9 +53,13 @@ public class GrupoService {
 
         nombre = nombre.strip();
 
-        if (!grupo.getNombre().equalsIgnoreCase(nombre)
-                && grupoRepository.existsByNombre(nombre)) {
+        // La BD compara sin distinguir mayúsculas ni tildes: si el que ya
+        // tiene ese nombre es este mismo grupo, no es un repetido.
+        boolean loTieneOtro = grupoRepository.findByNombre(nombre)
+                .filter(otro -> !otro.getId().equals(grupo.getId()))
+                .isPresent();
 
+        if (loTieneOtro) {
             throw new IllegalArgumentException("El grupo ya existe");
         }
 

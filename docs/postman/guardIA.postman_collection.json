@@ -2426,6 +2426,44 @@
           ]
         },
         {
+          "name": "editar grupo cambiando solo una tilde del nombre",
+          "description": "La BD compara con utf8mb4_unicode_ci (sin mayúsculas ni tildes): «Centro» y «Céntro» son el mismo nombre para ella, pero el grupo que lo tiene es este mismo, así que no es un repetido (B4.7).",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Céntro {{centroSufijo}}\",\n  \"etapa\": \"Bachillerato\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/grupos/{{centroGrupoId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: el grupo se puede renombrar cambiando solo una tilde (la BD no las distingue, pero es el mismo grupo)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().nombre).to.eql('Céntro ' + pm.collectionVariables.get('centroSufijo'));",
+                  "    pm.collectionVariables.set('centroGrupoNombre', pm.response.json().nombre);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "editar grupo sin nombre",
           "request": {
             "method": "PUT",
@@ -2819,6 +2857,43 @@
           ]
         },
         {
+          "name": "crear profesor con una contraseña de más de 72 bytes",
+          "description": "BCrypt solo admite 72 bytes; con eñes y tildes caben menos caracteres (B4.8).",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Otro\",\n  \"apellidos\": \"Contraseña larga\",\n  \"email\": \"centro.larga.{{centroSufijo}}@guardia.local\",\n  \"password\": \"ñññññññññññññññññññññññññññññññññññññ\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/profesores"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: 37 eñes son 37 caracteres pero 74 bytes; mensaje en español', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('La contraseña no puede superar los 72 bytes (las tildes y las eñes ocupan 2)');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "crear profesor con un correo no válido",
           "request": {
             "method": "POST",
@@ -3058,6 +3133,115 @@
                   "pm.test('400: el correo ya está registrado', function () {",
                   "    pm.response.to.have.status(400);",
                   "    pm.expect(pm.response.json().mensaje).to.eql('El correo ya está registrado');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "editar profesor cambiando solo una tilde del correo",
+          "description": "Igual que con el grupo: la BD no distingue tildes, pero el usuario que tiene ese correo es este mismo (B4.7). La petición siguiente devuelve el correo original.",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Centro\",\n  \"apellidos\": \"Reserva {{centroSufijo}}\",\n  \"email\": \"centró.c.{{centroSufijo}}@guardia.local\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/profesores/{{centroCId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: el correo se puede cambiar solo en una tilde (es el mismo usuario)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().email).to.eql('centró.c.' + pm.collectionVariables.get('centroSufijo') + '@guardia.local');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "editar profesor: devolver el correo original",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Centro\",\n  \"apellidos\": \"Reserva {{centroSufijo}}\",\n  \"email\": \"{{centroCEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/profesores/{{centroCId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: correo original de vuelta', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().email).to.eql(pm.collectionVariables.get('centroCEmail'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "editar profesor con una contraseña de más de 72 bytes",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Centro\",\n  \"apellidos\": \"Reserva {{centroSufijo}}\",\n  \"email\": \"{{centroCEmail}}\",\n  \"password\": \"ñññññññññññññññññññññññññññññññññññññ\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/profesores/{{centroCId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: 37 eñes son 74 bytes; mensaje en español', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('La contraseña no puede superar los 72 bytes (las tildes y las eñes ocupan 2)');",
                   "});"
                 ]
               }

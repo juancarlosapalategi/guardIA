@@ -62,8 +62,8 @@ class GrupoServiceTest {
 
     @Test
     void modificarRechazaElNombreDeOtroGrupo() {
-        when(grupoRepository.findById(1L)).thenReturn(Optional.of(grupo("1A")));
-        when(grupoRepository.existsByNombre("2A")).thenReturn(true);
+        when(grupoRepository.findById(1L)).thenReturn(Optional.of(grupo(1L, "1A")));
+        when(grupoRepository.findByNombre("2A")).thenReturn(Optional.of(grupo(2L, "2A")));
 
         assertThrows(IllegalArgumentException.class,
                 () -> grupoService.modificar(1L, "2A", "ESO"));
@@ -72,13 +72,38 @@ class GrupoServiceTest {
 
     @Test
     void modificarPermiteCambiarSoloLasMayusculasDelPropioNombre() {
-        when(grupoRepository.findById(1L)).thenReturn(Optional.of(grupo("1a")));
+        Grupo propio = grupo(1L, "1a");
+        when(grupoRepository.findById(1L)).thenReturn(Optional.of(propio));
+        when(grupoRepository.findByNombre("1A")).thenReturn(Optional.of(propio));
         when(grupoRepository.save(any(Grupo.class))).thenAnswer(i -> i.getArgument(0));
 
         Grupo grupo = grupoService.modificar(1L, "1A", "ESO");
 
         assertEquals("1A", grupo.getNombre());
-        verify(grupoRepository, never()).existsByNombre(any());
+    }
+
+    // La BD no distingue tildes: «Musica» y «Música» son el mismo nombre para ella,
+    // pero el grupo que lo tiene es este mismo.
+    @Test
+    void modificarPermiteCambiarSoloLasTildesDelPropioNombre() {
+        Grupo propio = grupo(1L, "Musica");
+        when(grupoRepository.findById(1L)).thenReturn(Optional.of(propio));
+        when(grupoRepository.findByNombre("Música")).thenReturn(Optional.of(propio));
+        when(grupoRepository.save(any(Grupo.class))).thenAnswer(i -> i.getArgument(0));
+
+        Grupo grupo = grupoService.modificar(1L, "Música", "ESO");
+
+        assertEquals("Música", grupo.getNombre());
+    }
+
+    @Test
+    void modificarRechazaElNombreDeOtroGrupoConOtrasTildes() {
+        when(grupoRepository.findById(1L)).thenReturn(Optional.of(grupo(1L, "1A")));
+        when(grupoRepository.findByNombre("Música")).thenReturn(Optional.of(grupo(2L, "Musica")));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> grupoService.modificar(1L, "Música", "ESO"));
+        verify(grupoRepository, never()).save(any());
     }
 
     @Test
@@ -103,7 +128,12 @@ class GrupoServiceTest {
     }
 
     private Grupo grupo(String nombre) {
+        return grupo(1L, nombre);
+    }
+
+    private Grupo grupo(Long id, String nombre) {
         Grupo grupo = new Grupo();
+        grupo.setId(id);
         grupo.setNombre(nombre);
         grupo.setEtapa("ESO");
         grupo.setActivo(true);
