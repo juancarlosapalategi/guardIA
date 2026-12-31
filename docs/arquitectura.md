@@ -220,10 +220,10 @@ Convención: `GET` lista o consulta, `POST` crea o ejecuta una acción, `PUT` mo
 | POST | `/api/admin/horarios` | `{profesorId, grupoId, diaSemana, horaInicio, horaFin, materia}` (todo obligatorio; `diaSemana` de 1 a 5, materia hasta 100 caracteres) | `201 HorarioDTO` (profesor o grupo inexistente → 404; 400 si el día no es válido, las horas están al revés o el profesor o el grupo ya tienen una clase que solapa) |
 | PUT | `/api/admin/horarios/{id}` | igual que POST | `HorarioDTO` (horario, profesor o grupo inexistente → 404; mismos 400 que POST) |
 | DELETE | `/api/admin/horarios/{id}` | | `204` (horario inexistente → 404; las coberturas ya generadas no cambian) |
-| GET | `/api/admin/disponibilidades` | `?profesorId=` (opcional) | `[DisponibilidadDTO]` |
-| POST | `/api/admin/disponibilidades` | `{profesorId, diaSemana, horaInicio, horaFin, tipo}` | `201 DisponibilidadDTO` |
-| PUT | `/api/admin/disponibilidades/{id}` | igual que POST | `DisponibilidadDTO` |
-| DELETE | `/api/admin/disponibilidades/{id}` | | `204` |
+| GET | `/api/admin/disponibilidades` | `?profesorId=` (opcional; si no existe, lista vacía) | `[DisponibilidadDTO]` (por día y hora de inicio) |
+| POST | `/api/admin/disponibilidades` | `{profesorId, diaSemana, horaInicio, horaFin, tipo}` (todo obligatorio; `diaSemana` de 1 a 5; `tipo` texto libre hasta 50 caracteres) | `201 DisponibilidadDTO` (profesor inexistente → 404; 400 si el día no es válido, las horas están al revés o ya tiene una disponibilidad que solapa) |
+| PUT | `/api/admin/disponibilidades/{id}` | igual que POST | `DisponibilidadDTO` (disponibilidad o profesor inexistente → 404; mismos 400 que POST) |
+| DELETE | `/api/admin/disponibilidades/{id}` | | `204` (disponibilidad inexistente → 404) |
 
 DTO de salida previstos: `UsuarioDTO`, `ProfesorDTO {id, nombre, apellidos, email, activo}`, `GrupoDTO {id, nombre, etapa, activo}`, `HorarioDTO {id, profesor, grupo, diaSemana, horaInicio, horaFin, materia}`, `DisponibilidadDTO {id, profesor, diaSemana, horaInicio, horaFin, tipo}`, `AusenciaDTO {id, profesor: ProfesorDTO, fecha, horaInicio, horaFin, observaciones, estado}`, `CoberturaDTO {id, ausenciaId, fecha, grupo, materia, horaInicio, horaFin, estado, profesorAusente}`, `GuardiaDTO {id, estado, profesor, cobertura: CoberturaDTO}`.
 
@@ -422,7 +422,7 @@ Detectados al revisar el repositorio (13/12/2026). No bloquean nada salvo que se
 - [x] `GuardiaService.listarPorProfesor` devolvía también las guardias `CANCELADA` → sustituido por `listarAsignadasPorProfesor` (B2.2).
 - [ ] `buscarCandidatos` devuelve los candidatos sin ningún orden (B6.a).
 - [ ] Se pueden registrar ausencias en fechas pasadas, y no hay límite de fechas: el año 0001 entra y uno posterior a 9999 da 500. Decidir el rango (B5.5).
-- [ ] `DisponibilidadService.eliminar` borra sin comprobar que existe el registro: la API debería responder 404 (B4.4; `HorarioService.eliminar` ya lo hace, B4.3).
+- [x] `HorarioService.eliminar` y `DisponibilidadService.eliminar` borraban sin comprobar que existe el registro → ahora 404 (B4.3 y B4.4).
 - [x] `spring.jpa.open-in-view=false`: los DTO deben construirse dentro del servicio o con relaciones ya cargadas. Todas las relaciones son `@ManyToOne`/`@OneToOne` (carga EAGER por defecto) → comprobado en la revisión de B2: `GuardiaDTO` sale con la cadena completa (cobertura, ausencia, profesores y grupo) sin errores.
 
 ---
