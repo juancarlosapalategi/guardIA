@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "guardIA",
-    "description": "Pruebas de la API de guardIA (contrato en docs/arquitectura.md §4.4).\n\nAntes de usarla: en la pestaña Variables de la colección, escribir en adminPassword la contraseña con la que se creó el administrador (GUARDIA_ADMIN_PASSWORD). La BD debe tener los datos de prueba (database/03_datos_prueba.sql).",
+    "description": "Pruebas de la API de guardIA (contrato en docs/arquitectura.md §4.4).\n\nAntes de usarla: en la pestaña Variables de la colección, escribir en adminPassword la contraseña con la que se creó el administrador (GUARDIA_ADMIN_PASSWORD). Las carpetas Auth, Profesor y Jefatura necesitan los datos de prueba (database/03_datos_prueba.sql); la carpeta Centro monta su propio centro por API y funciona también con solo los scripts 00, 01 y 02.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -2020,6 +2020,3331 @@
                   "    pm.expect(candidatos).to.be.an('array').that.is.not.empty;",
                   "    const ausente = Number(pm.collectionVariables.get('jefaturaSustitutoId'));",
                   "    candidatos.forEach(p => pm.expect(p.id).to.not.eql(ausente));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Centro",
+      "description": "Monta un centro mínimo solo por API (grupos, profesores, horarios y disponibilidades) y prueba el flujo de guardias sobre él. No necesita datos de prueba: se puede lanzar sobre una BD con solo los scripts 00, 01 y 02 (newman --folder Centro). Los nombres y correos llevan un sufijo distinto en cada ejecución, y las fechas se calculan, así que se puede repetir sobre la misma BD. Los profesores terminan desactivados o fuera de las franjas de los datos de prueba (clases y guardias de 16:00 a 17:00).",
+      "item": [
+        {
+          "name": "crear grupo",
+          "description": "Primera petición de la carpeta: calcula el sufijo único de esta ejecución (nombres y correos) y las fechas: el primer lunes a viernes a partir de pasado mañana y esa misma fecha dos semanas antes (mismo día de la semana).",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Centro {{centroSufijo}}\",\n  \"etapa\": \"Secundaria\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/grupos"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Sufijo único para que la carpeta se pueda lanzar varias veces sobre la misma BD",
+                  "pm.collectionVariables.set('centroSufijo', Date.now().toString(36));",
+                  "",
+                  "// Fecha futura (lunes a viernes, a partir de pasado mañana) y la misma dos semanas antes",
+                  "const dia = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00Z');",
+                  "dia.setUTCDate(dia.getUTCDate() + 2);",
+                  "while (dia.getUTCDay() === 0 || dia.getUTCDay() === 6) {",
+                  "    dia.setUTCDate(dia.getUTCDate() + 1);",
+                  "}",
+                  "pm.collectionVariables.set('centroFecha', dia.toISOString().slice(0, 10));",
+                  "pm.collectionVariables.set('centroDia', dia.getUTCDay());",
+                  "dia.setUTCDate(dia.getUTCDate() - 14);",
+                  "pm.collectionVariables.set('centroFechaPasada', dia.toISOString().slice(0, 10));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201: grupo creado y activo', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    const g = pm.response.json();",
+                  "    pm.expect(g.nombre).to.eql('Centro ' + pm.collectionVariables.get('centroSufijo'));",
+                  "    pm.expect(g.etapa).to.eql('Secundaria');",
+                  "    pm.expect(g.activo).to.be.true;",
+                  "});",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set('centroGrupoId', pm.response.json().id);",
+                  "}",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set('centroGrupoNombre', pm.response.json().nombre);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear un segundo grupo",
+          "description": "Grupo auxiliar: se usa para probar nombres repetidos al editar, activar/desactivar y los solapes de horarios.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Centro {{centroSufijo}} aux\",\n  \"etapa\": \"Secundaria\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/grupos"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201: segundo grupo creado', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set('centroGrupo2Id', pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear grupo con un nombre repetido",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"{{centroGrupoNombre}}\",\n  \"etapa\": \"Secundaria\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/grupos"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: el grupo ya existe', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('El grupo ya existe');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear grupo con el nombre repetido en mayúsculas",
+          "description": "No se distingue entre mayúsculas y minúsculas.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"CENTRO {{centroSufijo}}\",\n  \"etapa\": \"Secundaria\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/grupos"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: el grupo ya existe', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('El grupo ya existe');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear grupo sin nombre",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"\",\n  \"etapa\": \"Secundaria\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/grupos"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: falta el nombre', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Escribe el nombre del grupo');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear grupo sin etapa",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Centro {{centroSufijo}} sin etapa\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/grupos"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: falta la etapa', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Escribe la etapa');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear grupo con un nombre de más de 50 caracteres",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\n  \"etapa\": \"Secundaria\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/grupos"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: nombre demasiado largo', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('El nombre no puede superar los 50 caracteres');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "listar grupos",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/grupos"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: aparecen los dos grupos creados, activos', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const grupos = pm.response.json();",
+                  "    [pm.collectionVariables.get('centroGrupoId'), pm.collectionVariables.get('centroGrupo2Id')].forEach(id => {",
+                  "        const g = grupos.find(x => x.id === Number(id));",
+                  "        pm.expect(g).to.not.be.undefined;",
+                  "        pm.expect(g.activo).to.be.true;",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "editar grupo",
+          "description": "Cambia la etapa y escribe el nombre con espacios en los extremos (se quitan). El id y el estado del cuerpo se ignoran.",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 999999,\n  \"activo\": false,\n  \"nombre\": \"  Centro {{centroSufijo}}  \",\n  \"etapa\": \"Bachillerato\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/grupos/{{centroGrupoId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: grupo editado, sin cambiar el id ni el estado', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const g = pm.response.json();",
+                  "    pm.expect(g.id).to.eql(Number(pm.collectionVariables.get('centroGrupoId')));",
+                  "    pm.expect(g.nombre).to.eql(pm.collectionVariables.get('centroGrupoNombre'));",
+                  "    pm.expect(g.etapa).to.eql('Bachillerato');",
+                  "    pm.expect(g.activo).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "editar grupo con el nombre de otro",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"{{centroGrupoNombre}}\",\n  \"etapa\": \"Secundaria\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/grupos/{{centroGrupo2Id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: el grupo ya existe', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('El grupo ya existe');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "editar grupo sin nombre",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \" \",\n  \"etapa\": \"Secundaria\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/grupos/{{centroGrupoId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: falta el nombre', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Escribe el nombre del grupo');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "editar un grupo inexistente",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"No existe\",\n  \"etapa\": \"Secundaria\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/grupos/999999"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404: el grupo no existe', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Grupo no encontrado');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "desactivar grupo",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/admin/grupos/{{centroGrupo2Id}}/desactivar"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204: grupo desactivado', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "el grupo desactivado sale con activo=false",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/grupos"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: el grupo auxiliar está desactivado y el otro sigue activo', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const grupos = pm.response.json();",
+                  "    pm.expect(grupos.find(x => x.id === Number(pm.collectionVariables.get('centroGrupo2Id'))).activo).to.be.false;",
+                  "    pm.expect(grupos.find(x => x.id === Number(pm.collectionVariables.get('centroGrupoId'))).activo).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "activar grupo",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/admin/grupos/{{centroGrupo2Id}}/activar"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204: grupo activado', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "activar un grupo inexistente",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/admin/grupos/999999/activar"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404: el grupo no existe', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Grupo no encontrado');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "desactivar un grupo inexistente",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/admin/grupos/999999/desactivar"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404: el grupo no existe', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Grupo no encontrado');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear profesor A",
+          "description": "Entra con la contraseña común de la colección (profesorPassword). La respuesta nunca incluye la contraseña.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Centro\",\n  \"apellidos\": \"Ausente {{centroSufijo}}\",\n  \"email\": \"centro.a.{{centroSufijo}}@guardia.local\",\n  \"password\": \"{{profesorPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/profesores"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201: profesor creado, activo y sin contraseña en la respuesta', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    const p = pm.response.json();",
+                  "    pm.expect(p.email).to.eql('centro.a.' + pm.collectionVariables.get('centroSufijo') + '@guardia.local');",
+                  "    pm.expect(p.activo).to.be.true;",
+                  "    pm.expect(p).to.not.have.property('password');",
+                  "});",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set('centroAId', pm.response.json().id);",
+                  "}",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set('centroAEmail', pm.response.json().email);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear profesor B",
+          "description": "Entra con la contraseña común de la colección (profesorPassword). La respuesta nunca incluye la contraseña.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Centro\",\n  \"apellidos\": \"Sustituto {{centroSufijo}}\",\n  \"email\": \"centro.b.{{centroSufijo}}@guardia.local\",\n  \"password\": \"{{profesorPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/profesores"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201: profesor creado, activo y sin contraseña en la respuesta', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    const p = pm.response.json();",
+                  "    pm.expect(p.email).to.eql('centro.b.' + pm.collectionVariables.get('centroSufijo') + '@guardia.local');",
+                  "    pm.expect(p.activo).to.be.true;",
+                  "    pm.expect(p).to.not.have.property('password');",
+                  "});",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set('centroBId', pm.response.json().id);",
+                  "}",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set('centroBEmail', pm.response.json().email);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear profesor C",
+          "description": "Entra con la contraseña común de la colección (profesorPassword). La respuesta nunca incluye la contraseña.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Centro\",\n  \"apellidos\": \"Reserva {{centroSufijo}}\",\n  \"email\": \"centro.c.{{centroSufijo}}@guardia.local\",\n  \"password\": \"{{profesorPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/profesores"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201: profesor creado, activo y sin contraseña en la respuesta', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    const p = pm.response.json();",
+                  "    pm.expect(p.email).to.eql('centro.c.' + pm.collectionVariables.get('centroSufijo') + '@guardia.local');",
+                  "    pm.expect(p.activo).to.be.true;",
+                  "    pm.expect(p).to.not.have.property('password');",
+                  "});",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set('centroCId', pm.response.json().id);",
+                  "}",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set('centroCEmail', pm.response.json().email);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear profesor con un correo repetido",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Otro\",\n  \"apellidos\": \"Repetido\",\n  \"email\": \"{{centroAEmail}}\",\n  \"password\": \"{{profesorPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/profesores"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: el correo ya está registrado', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('El correo ya está registrado');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear profesor sin contraseña",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Otro\",\n  \"apellidos\": \"Sin contraseña\",\n  \"email\": \"centro.sinpass.{{centroSufijo}}@guardia.local\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/profesores"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: la contraseña es obligatoria', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('La contraseña es obligatoria');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear profesor con un correo no válido",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Otro\",\n  \"apellidos\": \"Mal correo\",\n  \"email\": \"esto-no-es-un-correo\",\n  \"password\": \"{{profesorPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/profesores"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: correo no válido', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('El correo no es válido');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear profesor sin nombre",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"\",\n  \"apellidos\": \"Sin nombre\",\n  \"email\": \"centro.sinnombre.{{centroSufijo}}@guardia.local\",\n  \"password\": \"{{profesorPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/profesores"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: falta el nombre', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Escribe el nombre');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "listar profesores",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/profesores"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: aparecen A, B y C y ninguno lleva contraseña', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const lista = pm.response.json();",
+                  "    ['centroAId', 'centroBId', 'centroCId'].forEach(k => {",
+                  "        pm.expect(lista.find(p => p.id === Number(pm.collectionVariables.get(k)))).to.not.be.undefined;",
+                  "    });",
+                  "    lista.forEach(p => pm.expect(p).to.not.have.property('password'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ver profesor",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/profesores/{{centroAId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: es el profesor A', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const p = pm.response.json();",
+                  "    pm.expect(p.id).to.eql(Number(pm.collectionVariables.get('centroAId')));",
+                  "    pm.expect(p.email).to.eql(pm.collectionVariables.get('centroAEmail'));",
+                  "    pm.expect(p).to.not.have.property('password');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ver un profesor inexistente",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/profesores/999999"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404: el profesor no existe', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Profesor no encontrado');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "editar profesor sin contraseña",
+          "description": "Sin contraseña (o vacía) conserva la antigua; el id, el estado y el rol del cuerpo se ignoran.",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 999999,\n  \"activo\": false,\n  \"rol\": \"ADMIN\",\n  \"nombre\": \"Centro\",\n  \"apellidos\": \"Ausente editado {{centroSufijo}}\",\n  \"email\": \"{{centroAEmail}}\",\n  \"password\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/profesores/{{centroAId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: profesor editado, sigue activo', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const p = pm.response.json();",
+                  "    pm.expect(p.id).to.eql(Number(pm.collectionVariables.get('centroAId')));",
+                  "    pm.expect(p.apellidos).to.eql('Ausente editado ' + pm.collectionVariables.get('centroSufijo'));",
+                  "    pm.expect(p.activo).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "el profesor editado sigue entrando con su contraseña",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                { "key": "username", "value": "{{centroAEmail}}", "type": "string" },
+                { "key": "password", "value": "{{profesorPassword}}", "type": "string" }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/yo"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: sigue siendo PROFESOR con la misma contraseña', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().rol).to.eql('PROFESOR');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "editar profesor con el correo de otro",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Centro\",\n  \"apellidos\": \"Reserva\",\n  \"email\": \"{{centroAEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/profesores/{{centroCId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: el correo ya está registrado', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('El correo ya está registrado');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "editar un profesor inexistente",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"No\",\n  \"apellidos\": \"Existe\",\n  \"email\": \"centro.noexiste.{{centroSufijo}}@guardia.local\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/profesores/999999"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404: el profesor no existe', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Profesor no encontrado');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "editar profesor con contraseña nueva",
+          "description": "Cambia la contraseña de C (la nueva se guarda en centroCPassword). Los demás profesores de la carpeta siguen con la común.",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Centro\",\n  \"apellidos\": \"Reserva {{centroSufijo}}\",\n  \"email\": \"{{centroCEmail}}\",\n  \"password\": \"nueva-{{centroSufijo}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/profesores/{{centroCId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: profesor editado', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.collectionVariables.set('centroCPassword', 'nueva-' + pm.collectionVariables.get('centroSufijo'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "la contraseña vieja ya no vale",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                { "key": "username", "value": "{{centroCEmail}}", "type": "string" },
+                { "key": "password", "value": "{{profesorPassword}}", "type": "string" }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/yo"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401: la contraseña anterior no entra', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "la contraseña nueva entra",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                { "key": "username", "value": "{{centroCEmail}}", "type": "string" },
+                { "key": "password", "value": "{{centroCPassword}}", "type": "string" }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/yo"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: entra con la contraseña nueva', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().email).to.eql(pm.collectionVariables.get('centroCEmail'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "desactivar profesor",
+          "description": "C no tiene guardias: solo se desactiva.",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/admin/profesores/{{centroCId}}/desactivar"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204: profesor desactivado', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "el profesor desactivado sale con activo=false y no entra",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/profesores/{{centroCId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: activo=false', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().activo).to.be.false;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "el profesor desactivado no puede entrar",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                { "key": "username", "value": "{{centroCEmail}}", "type": "string" },
+                { "key": "password", "value": "{{centroCPassword}}", "type": "string" }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/yo"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401: un profesor desactivado no entra', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "activar profesor",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/admin/profesores/{{centroCId}}/activar"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204: profesor activado', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "el profesor activado vuelve a entrar",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                { "key": "username", "value": "{{centroCEmail}}", "type": "string" },
+                { "key": "password", "value": "{{centroCPassword}}", "type": "string" }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/yo"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: entra otra vez', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "activar un profesor inexistente",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/admin/profesores/999999/activar"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404: el profesor no existe', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Profesor no encontrado');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "desactivar un profesor inexistente",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/admin/profesores/999999/desactivar"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404: el profesor no existe', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Profesor no encontrado');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear profesor como profesor",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                { "key": "username", "value": "{{centroBEmail}}", "type": "string" },
+                { "key": "password", "value": "{{profesorPassword}}", "type": "string" }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"No\",\n  \"apellidos\": \"Permitido\",\n  \"email\": \"centro.403.{{centroSufijo}}@guardia.local\",\n  \"password\": \"{{profesorPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/profesores"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403: un profesor no entra en la zona jefatura', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "listar profesores sin credenciales",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/profesores"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401: sin credenciales', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear horario: clase de A",
+          "description": "Clase de A de 16:00 a 17:00 el día de la semana de la ausencia: al aceptarla se genera una cobertura.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{centroAId}},\n  \"grupoId\": {{centroGrupoId}},\n  \"diaSemana\": {{centroDia}},\n  \"horaInicio\": \"16:00\",\n  \"horaFin\": \"17:00\",\n  \"materia\": \"Matemáticas\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/horarios"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201: clase creada con el profesor y el grupo anidados', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    const h = pm.response.json();",
+                  "    pm.expect(h.profesor.id).to.eql(Number(pm.collectionVariables.get('centroAId')));",
+                  "    pm.expect(h.grupo.id).to.eql(Number(pm.collectionVariables.get('centroGrupoId')));",
+                  "    pm.expect(h.diaSemana).to.eql(Number(pm.collectionVariables.get('centroDia')));",
+                  "    pm.expect(h.horaInicio).to.eql('16:00:00');",
+                  "    pm.expect(h.horaFin).to.eql('17:00:00');",
+                  "    pm.expect(h.materia).to.eql('Matemáticas');",
+                  "});",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set('centroHorarioId', pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear horario que solapa con otra clase del profesor",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{centroAId}},\n  \"grupoId\": {{centroGrupo2Id}},\n  \"diaSemana\": {{centroDia}},\n  \"horaInicio\": \"16:30\",\n  \"horaFin\": \"17:30\",\n  \"materia\": \"Matemáticas\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/horarios"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: el profesor ya tiene clase', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('El profesor ya tiene una clase en ese horario');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear horario que solapa con otra clase del grupo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{centroBId}},\n  \"grupoId\": {{centroGrupoId}},\n  \"diaSemana\": {{centroDia}},\n  \"horaInicio\": \"16:00\",\n  \"horaFin\": \"17:00\",\n  \"materia\": \"Matemáticas\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/horarios"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: el grupo ya tiene clase', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('El grupo ya tiene una clase en ese horario');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear horario con un día no válido",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{centroAId}},\n  \"grupoId\": {{centroGrupoId}},\n  \"diaSemana\": 6,\n  \"horaInicio\": \"16:00\",\n  \"horaFin\": \"17:00\",\n  \"materia\": \"Matemáticas\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/horarios"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: el día no es válido', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('El día no es válido');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear horario con las horas al revés",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{centroAId}},\n  \"grupoId\": {{centroGrupoId}},\n  \"diaSemana\": {{centroDia}},\n  \"horaInicio\": \"17:00\",\n  \"horaFin\": \"16:00\",\n  \"materia\": \"Matemáticas\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/horarios"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: las horas no son válidas', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Las horas no son válidas');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear horario sin materia",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{centroAId}},\n  \"grupoId\": {{centroGrupoId}},\n  \"diaSemana\": {{centroDia}},\n  \"horaInicio\": \"16:00\",\n  \"horaFin\": \"17:00\",\n  \"materia\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/horarios"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: falta la materia', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Escribe la materia');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear horario con profesor inexistente",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": 999999,\n  \"grupoId\": {{centroGrupoId}},\n  \"diaSemana\": {{centroDia}},\n  \"horaInicio\": \"16:00\",\n  \"horaFin\": \"17:00\",\n  \"materia\": \"Matemáticas\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/horarios"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404: el profesor no existe', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Profesor no encontrado');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear horario con grupo inexistente",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{centroAId}},\n  \"grupoId\": 999999,\n  \"diaSemana\": {{centroDia}},\n  \"horaInicio\": \"16:00\",\n  \"horaFin\": \"17:00\",\n  \"materia\": \"Matemáticas\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/horarios"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404: el grupo no existe', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Grupo no encontrado');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "listar horarios de un profesor",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/horarios?profesorId={{centroAId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: solo la clase de A', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const lista = pm.response.json();",
+                  "    pm.expect(lista).to.have.lengthOf(1);",
+                  "    pm.expect(lista[0].id).to.eql(Number(pm.collectionVariables.get('centroHorarioId')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "listar todos los horarios",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/horarios"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: aparece la clase de A', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().find(h => h.id === Number(pm.collectionVariables.get('centroHorarioId')))).to.not.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "listar horarios de un profesor inexistente",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/horarios?profesorId=999999"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: lista vacía', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json()).to.eql([]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear horario temporal",
+          "description": "Segunda clase de A (18:00 a 19:00, con el grupo auxiliar) para probar editar y borrar sin tocar la que genera la cobertura.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{centroAId}},\n  \"grupoId\": {{centroGrupo2Id}},\n  \"diaSemana\": {{centroDia}},\n  \"horaInicio\": \"18:00\",\n  \"horaFin\": \"19:00\",\n  \"materia\": \"Temporal\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/horarios"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201: clase temporal creada', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set('centroHorario2Id', pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "editar horario",
+          "description": "Acorta la clase y cambia la materia. El id del cuerpo se ignora.",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 999999,\n  \"profesorId\": {{centroAId}},\n  \"grupoId\": {{centroGrupo2Id}},\n  \"diaSemana\": {{centroDia}},\n  \"horaInicio\": \"18:00\",\n  \"horaFin\": \"18:30\",\n  \"materia\": \"Temporal editada\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/horarios/{{centroHorario2Id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: clase editada', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const h = pm.response.json();",
+                  "    pm.expect(h.id).to.eql(Number(pm.collectionVariables.get('centroHorario2Id')));",
+                  "    pm.expect(h.horaFin).to.eql('18:30:00');",
+                  "    pm.expect(h.materia).to.eql('Temporal editada');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "editar horario para que solape con otra clase del profesor",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{centroAId}},\n  \"grupoId\": {{centroGrupo2Id}},\n  \"diaSemana\": {{centroDia}},\n  \"horaInicio\": \"16:30\",\n  \"horaFin\": \"17:30\",\n  \"materia\": \"Matemáticas\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/horarios/{{centroHorario2Id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: el profesor ya tiene clase', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('El profesor ya tiene una clase en ese horario');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "editar un horario inexistente",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{centroAId}},\n  \"grupoId\": {{centroGrupoId}},\n  \"diaSemana\": {{centroDia}},\n  \"horaInicio\": \"16:00\",\n  \"horaFin\": \"17:00\",\n  \"materia\": \"Matemáticas\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/horarios/999999"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404: el horario no existe', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Horario no encontrado');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "borrar horario",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/admin/horarios/{{centroHorario2Id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204: clase borrada', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "borrar un horario ya borrado",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/admin/horarios/{{centroHorario2Id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404: el horario no existe', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Horario no encontrado');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "el horario borrado ya no aparece",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/horarios?profesorId={{centroAId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: solo queda la clase de A que genera la cobertura', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const lista = pm.response.json();",
+                  "    pm.expect(lista).to.have.lengthOf(1);",
+                  "    pm.expect(lista[0].id).to.eql(Number(pm.collectionVariables.get('centroHorarioId')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear horario como profesor",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                { "key": "username", "value": "{{centroBEmail}}", "type": "string" },
+                { "key": "password", "value": "{{profesorPassword}}", "type": "string" }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{centroAId}},\n  \"grupoId\": {{centroGrupoId}},\n  \"diaSemana\": {{centroDia}},\n  \"horaInicio\": \"19:00\",\n  \"horaFin\": \"20:00\",\n  \"materia\": \"Matemáticas\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/horarios"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403: un profesor no entra en la zona jefatura', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "listar horarios sin credenciales",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/horarios"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401: sin credenciales', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear disponibilidad de B",
+          "description": "Disponible para guardias de 16:00 a 17:00, el día de la ausencia: así es candidato de su cobertura.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{centroBId}},\n  \"diaSemana\": {{centroDia}},\n  \"horaInicio\": \"16:00\",\n  \"horaFin\": \"17:00\",\n  \"tipo\": \"Guardia\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/disponibilidades"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201: disponibilidad creada con el profesor anidado', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    const d = pm.response.json();",
+                  "    pm.expect(d.profesor.id).to.eql(Number(pm.collectionVariables.get('centroBId')));",
+                  "    pm.expect(d.diaSemana).to.eql(Number(pm.collectionVariables.get('centroDia')));",
+                  "    pm.expect(d.horaInicio).to.eql('16:00:00');",
+                  "    pm.expect(d.horaFin).to.eql('17:00:00');",
+                  "    pm.expect(d.tipo).to.eql('Guardia');",
+                  "});",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set('centroDispBId', pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear disponibilidad de C",
+          "description": "Disponible para guardias de 16:00 a 17:00, el día de la ausencia: así es candidato de su cobertura.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{centroCId}},\n  \"diaSemana\": {{centroDia}},\n  \"horaInicio\": \"16:00\",\n  \"horaFin\": \"17:00\",\n  \"tipo\": \"Guardia\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/disponibilidades"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201: disponibilidad creada con el profesor anidado', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    const d = pm.response.json();",
+                  "    pm.expect(d.profesor.id).to.eql(Number(pm.collectionVariables.get('centroCId')));",
+                  "    pm.expect(d.diaSemana).to.eql(Number(pm.collectionVariables.get('centroDia')));",
+                  "    pm.expect(d.horaInicio).to.eql('16:00:00');",
+                  "    pm.expect(d.horaFin).to.eql('17:00:00');",
+                  "    pm.expect(d.tipo).to.eql('Guardia');",
+                  "});",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set('centroDispCId', pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear disponibilidad que solapa con otra del profesor",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{centroBId}},\n  \"diaSemana\": {{centroDia}},\n  \"horaInicio\": \"16:30\",\n  \"horaFin\": \"17:30\",\n  \"tipo\": \"Guardia\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/disponibilidades"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: ya hay una disponibilidad', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Ya existe una disponibilidad en ese horario');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear disponibilidad con un día no válido",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{centroBId}},\n  \"diaSemana\": 6,\n  \"horaInicio\": \"16:00\",\n  \"horaFin\": \"17:00\",\n  \"tipo\": \"Guardia\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/disponibilidades"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: el día no es válido', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('El día no es válido');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear disponibilidad con las horas al revés",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{centroBId}},\n  \"diaSemana\": {{centroDia}},\n  \"horaInicio\": \"17:00\",\n  \"horaFin\": \"16:00\",\n  \"tipo\": \"Guardia\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/disponibilidades"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: las horas no son válidas', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Las horas no son válidas');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear disponibilidad sin tipo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{centroBId}},\n  \"diaSemana\": {{centroDia}},\n  \"horaInicio\": \"16:00\",\n  \"horaFin\": \"17:00\",\n  \"tipo\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/disponibilidades"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: falta el tipo', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Escribe el tipo');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear disponibilidad con profesor inexistente",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": 999999,\n  \"diaSemana\": {{centroDia}},\n  \"horaInicio\": \"16:00\",\n  \"horaFin\": \"17:00\",\n  \"tipo\": \"Guardia\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/disponibilidades"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404: el profesor no existe', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Profesor no encontrado');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "listar disponibilidades de un profesor",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/disponibilidades?profesorId={{centroBId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: solo la de B', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const lista = pm.response.json();",
+                  "    pm.expect(lista).to.have.lengthOf(1);",
+                  "    pm.expect(lista[0].id).to.eql(Number(pm.collectionVariables.get('centroDispBId')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "listar todas las disponibilidades",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/disponibilidades"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: aparecen las de B y C', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const lista = pm.response.json();",
+                  "    ['centroDispBId', 'centroDispCId'].forEach(k => {",
+                  "        pm.expect(lista.find(d => d.id === Number(pm.collectionVariables.get(k)))).to.not.be.undefined;",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "listar disponibilidades de un profesor inexistente",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/disponibilidades?profesorId=999999"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: lista vacía', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json()).to.eql([]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear disponibilidad temporal",
+          "description": "Segunda disponibilidad de B (18:00 a 19:00) para probar editar y borrar sin tocar la que lo hace candidato.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{centroBId}},\n  \"diaSemana\": {{centroDia}},\n  \"horaInicio\": \"18:00\",\n  \"horaFin\": \"19:00\",\n  \"tipo\": \"Temporal\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/disponibilidades"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201: disponibilidad temporal creada', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set('centroDisp2Id', pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "editar disponibilidad",
+          "description": "El id del cuerpo se ignora.",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 999999,\n  \"profesorId\": {{centroBId}},\n  \"diaSemana\": {{centroDia}},\n  \"horaInicio\": \"18:00\",\n  \"horaFin\": \"18:30\",\n  \"tipo\": \"Temporal editada\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/disponibilidades/{{centroDisp2Id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: disponibilidad editada', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const d = pm.response.json();",
+                  "    pm.expect(d.id).to.eql(Number(pm.collectionVariables.get('centroDisp2Id')));",
+                  "    pm.expect(d.horaFin).to.eql('18:30:00');",
+                  "    pm.expect(d.tipo).to.eql('Temporal editada');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "editar disponibilidad para que solape con otra del profesor",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{centroBId}},\n  \"diaSemana\": {{centroDia}},\n  \"horaInicio\": \"16:30\",\n  \"horaFin\": \"17:30\",\n  \"tipo\": \"Guardia\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/disponibilidades/{{centroDisp2Id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: ya hay una disponibilidad', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Ya existe una disponibilidad en ese horario');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "editar una disponibilidad inexistente",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{centroBId}},\n  \"diaSemana\": {{centroDia}},\n  \"horaInicio\": \"16:00\",\n  \"horaFin\": \"17:00\",\n  \"tipo\": \"Guardia\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/disponibilidades/999999"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404: la disponibilidad no existe', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Disponibilidad no encontrada');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "borrar disponibilidad",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/admin/disponibilidades/{{centroDisp2Id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204: disponibilidad borrada', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "borrar una disponibilidad ya borrada",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/admin/disponibilidades/{{centroDisp2Id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404: la disponibilidad no existe', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Disponibilidad no encontrada');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear disponibilidad como profesor",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                { "key": "username", "value": "{{centroBEmail}}", "type": "string" },
+                { "key": "password", "value": "{{profesorPassword}}", "type": "string" }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{centroBId}},\n  \"diaSemana\": {{centroDia}},\n  \"horaInicio\": \"19:00\",\n  \"horaFin\": \"20:00\",\n  \"tipo\": \"Guardia\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/disponibilidades"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403: un profesor no entra en la zona jefatura', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "listar disponibilidades sin credenciales",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/disponibilidades"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401: sin credenciales', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "flujo: registrar la ausencia de A",
+          "description": "A partir de aquí, el flujo de guardias sobre el centro montado arriba: ausencia → aceptar → coberturas → candidatos → asignar → el sustituto la ve → cancelar.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{centroAId}},\n  \"fecha\": \"{{centroFecha}}\",\n  \"horaInicio\": \"16:00\",\n  \"horaFin\": \"17:00\",\n  \"observaciones\": \"Ausencia del centro montado por API (Postman)\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/ausencias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201: ausencia PENDIENTE de A', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    const a = pm.response.json();",
+                  "    pm.expect(a.estado).to.eql('PENDIENTE');",
+                  "    pm.expect(a.profesor.id).to.eql(Number(pm.collectionVariables.get('centroAId')));",
+                  "    pm.expect(a.fecha).to.eql(pm.collectionVariables.get('centroFecha'));",
+                  "});",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set('centroAusenciaId', pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "flujo: aceptar la ausencia",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/admin/ausencias/{{centroAusenciaId}}/aceptar"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204: ausencia aceptada', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "flujo: la ausencia genera una cobertura pendiente",
+          "description": "Se busca la cobertura por la ausencia: en una BD con más datos puede haber otras ese día.",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/guardias?fecha={{centroFecha}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const v = k => pm.collectionVariables.get(k);",
+                  "pm.test('200: una cobertura PENDIENTE de la clase de A', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const dia = pm.response.json();",
+                  "    const mias = dia.coberturasPendientes.filter(c => c.ausenciaId === Number(v('centroAusenciaId')));",
+                  "    pm.expect(mias).to.have.lengthOf(1);",
+                  "    const c = mias[0];",
+                  "    pm.expect(c.estado).to.eql('PENDIENTE');",
+                  "    pm.expect(c.fecha).to.eql(v('centroFecha'));",
+                  "    pm.expect(c.grupo.id).to.eql(Number(v('centroGrupoId')));",
+                  "    pm.expect(c.materia).to.eql('Matemáticas');",
+                  "    pm.expect(c.horaInicio).to.eql('16:00:00');",
+                  "    pm.expect(c.horaFin).to.eql('17:00:00');",
+                  "    pm.expect(c.profesorAusente.id).to.eql(Number(v('centroAId')));",
+                  "});",
+                  "",
+                  "if (pm.response.code === 200) {\n    const dia = pm.response.json();",
+                  "    pm.collectionVariables.set('centroCoberturaId', dia.coberturasPendientes.find(c => c.ausenciaId === Number(pm.collectionVariables.get('centroAusenciaId'))).id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "flujo: candidatos de la cobertura",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/coberturas/{{centroCoberturaId}}/candidatos"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const v = k => pm.collectionVariables.get(k);",
+                  "pm.test('200: B y C son candidatos, el ausente no', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const candidatos = pm.response.json();",
+                  "    pm.expect(candidatos.map(p => p.id)).to.include.members([Number(v('centroBId')), Number(v('centroCId'))]);",
+                  "    pm.expect(candidatos.map(p => p.id)).to.not.include(Number(v('centroAId')));",
+                  "    candidatos.forEach(p => pm.expect(p.activo).to.be.true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "flujo: asignar la guardia a B",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"coberturaId\": {{centroCoberturaId}},\n  \"profesorId\": {{centroBId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/guardias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const v = k => pm.collectionVariables.get(k);",
+                  "pm.test('201: guardia ASIGNADA a B y cobertura CUBIERTA', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    const g = pm.response.json();",
+                  "    pm.expect(g.estado).to.eql('ASIGNADA');",
+                  "    pm.expect(g.profesor.id).to.eql(Number(v('centroBId')));",
+                  "    pm.expect(g.cobertura.id).to.eql(Number(v('centroCoberturaId')));",
+                  "    pm.expect(g.cobertura.estado).to.eql('CUBIERTA');",
+                  "});",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set('centroGuardiaId', pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "flujo: el sustituto ve la guardia",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                { "key": "username", "value": "{{centroBEmail}}", "type": "string" },
+                { "key": "password", "value": "{{profesorPassword}}", "type": "string" }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/profesor/guardias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: B tiene la guardia entre las suyas', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const g = pm.response.json().find(x => x.id === Number(pm.collectionVariables.get('centroGuardiaId')));",
+                  "    pm.expect(g).to.not.be.undefined;",
+                  "    pm.expect(g.estado).to.eql('ASIGNADA');",
+                  "    pm.expect(g.cobertura.fecha).to.eql(pm.collectionVariables.get('centroFecha'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "flujo: la guardia sale en el día",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/guardias?fecha={{centroFecha}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: la guardia está asignada y la cobertura ya no está pendiente', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const dia = pm.response.json();",
+                  "    const id = Number(pm.collectionVariables.get('centroGuardiaId'));",
+                  "    pm.expect(dia.guardias.find(g => g.id === id)).to.not.be.undefined;",
+                  "    pm.expect(dia.coberturasPendientes.find(c => c.id === Number(pm.collectionVariables.get('centroCoberturaId')))).to.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "flujo: cancelar la guardia",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/admin/guardias/{{centroGuardiaId}}/cancelar"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204: guardia cancelada', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "flujo: el sustituto ya no la ve",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                { "key": "username", "value": "{{centroBEmail}}", "type": "string" },
+                { "key": "password", "value": "{{profesorPassword}}", "type": "string" }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/profesor/guardias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: la guardia cancelada ya no sale', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().find(x => x.id === Number(pm.collectionVariables.get('centroGuardiaId')))).to.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "flujo: la cobertura vuelve a pendientes",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/guardias?fecha={{centroFecha}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: la cobertura vuelve a PENDIENTE y la guardia no sale', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const dia = pm.response.json();",
+                  "    const c = dia.coberturasPendientes.find(x => x.id === Number(pm.collectionVariables.get('centroCoberturaId')));",
+                  "    pm.expect(c).to.not.be.undefined;",
+                  "    pm.expect(c.estado).to.eql('PENDIENTE');",
+                  "    pm.expect(dia.guardias.find(g => g.id === Number(pm.collectionVariables.get('centroGuardiaId')))).to.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "desactivar: volver a asignar la guardia de hoy en adelante a B",
+          "description": "Escenario de «desactivar un profesor con guardias»: B tendrá una guardia futura (la de la cobertura de antes) y otra pasada.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"coberturaId\": {{centroCoberturaId}},\n  \"profesorId\": {{centroBId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/guardias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201: guardia futura ASIGNADA a B', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().estado).to.eql('ASIGNADA');",
+                  "});",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set('centroGuardiaId', pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "desactivar: registrar una ausencia pasada de A",
+          "description": "La misma franja, dos semanas antes (mismo día de la semana): sirve para comprobar que las guardias pasadas no se tocan.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{centroAId}},\n  \"fecha\": \"{{centroFechaPasada}}\",\n  \"horaInicio\": \"16:00\",\n  \"horaFin\": \"17:00\",\n  \"observaciones\": \"Ausencia del centro montado por API (Postman)\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/ausencias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201: ausencia pasada registrada', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set('centroAusenciaPasadaId', pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "desactivar: aceptar la ausencia pasada",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/admin/ausencias/{{centroAusenciaPasadaId}}/aceptar"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204: ausencia aceptada', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "desactivar: la ausencia pasada genera una cobertura",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/guardias?fecha={{centroFechaPasada}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: una cobertura pendiente de la ausencia pasada', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const dia = pm.response.json();",
+                  "    const mias = dia.coberturasPendientes.filter(c => c.ausenciaId === Number(pm.collectionVariables.get('centroAusenciaPasadaId')));",
+                  "    pm.expect(mias).to.have.lengthOf(1);",
+                  "});",
+                  "",
+                  "if (pm.response.code === 200) {",
+                  "    const dia = pm.response.json();",
+                  "    pm.collectionVariables.set('centroCoberturaPasadaId', dia.coberturasPendientes.find(c => c.ausenciaId === Number(pm.collectionVariables.get('centroAusenciaPasadaId'))).id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "desactivar: asignar la guardia pasada a B",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"coberturaId\": {{centroCoberturaPasadaId}},\n  \"profesorId\": {{centroBId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/guardias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201: guardia pasada ASIGNADA a B', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().estado).to.eql('ASIGNADA');",
+                  "});",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set('centroGuardiaPasadaId', pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "desactivar: B ve las dos guardias",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                { "key": "username", "value": "{{centroBEmail}}", "type": "string" },
+                { "key": "password", "value": "{{profesorPassword}}", "type": "string" }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/profesor/guardias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: la futura y la pasada', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const ids = pm.response.json().map(g => g.id);",
+                  "    pm.expect(ids).to.include.members([Number(pm.collectionVariables.get('centroGuardiaId')), Number(pm.collectionVariables.get('centroGuardiaPasadaId'))]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "desactivar profesor con guardias",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/admin/profesores/{{centroBId}}/desactivar"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204: profesor desactivado', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "desactivar: la guardia futura se cancela y su cobertura vuelve a pendientes",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/guardias?fecha={{centroFecha}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: cobertura PENDIENTE y sin la guardia de B', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const dia = pm.response.json();",
+                  "    const c = dia.coberturasPendientes.find(x => x.id === Number(pm.collectionVariables.get('centroCoberturaId')));",
+                  "    pm.expect(c).to.not.be.undefined;",
+                  "    pm.expect(c.estado).to.eql('PENDIENTE');",
+                  "    pm.expect(dia.guardias.find(g => g.id === Number(pm.collectionVariables.get('centroGuardiaId')))).to.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "desactivar: la guardia pasada no se toca",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/guardias?fecha={{centroFechaPasada}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: la guardia pasada sigue ASIGNADA a B y su cobertura no está pendiente', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const dia = pm.response.json();",
+                  "    const g = dia.guardias.find(x => x.id === Number(pm.collectionVariables.get('centroGuardiaPasadaId')));",
+                  "    pm.expect(g).to.not.be.undefined;",
+                  "    pm.expect(g.estado).to.eql('ASIGNADA');",
+                  "    pm.expect(g.profesor.id).to.eql(Number(pm.collectionVariables.get('centroBId')));",
+                  "    pm.expect(dia.coberturasPendientes.find(c => c.id === Number(pm.collectionVariables.get('centroCoberturaPasadaId')))).to.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "desactivar: cancelar la guardia que ya se canceló",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/admin/guardias/{{centroGuardiaId}}/cancelar"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: ya estaba cancelada', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('La guardia ya está cancelada');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "desactivar: el profesor desactivado no entra",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                { "key": "username", "value": "{{centroBEmail}}", "type": "string" },
+                { "key": "password", "value": "{{profesorPassword}}", "type": "string" }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/yo"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401: un profesor desactivado no entra', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "desactivar: candidatos de la cobertura que quedó libre",
+          "description": "B está desactivado: ya no es candidato; C, que sigue activo, sí.",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/coberturas/{{centroCoberturaId}}/candidatos"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const v = k => pm.collectionVariables.get(k);",
+                  "pm.test('200: C es candidato y B no', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const ids = pm.response.json().map(p => p.id);",
+                  "    pm.expect(ids).to.include(Number(v('centroCId')));",
+                  "    pm.expect(ids).to.not.include(Number(v('centroBId')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "desactivar un profesor sin guardias",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/admin/profesores/{{centroCId}}/desactivar"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204: profesor desactivado', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "registrar ausencia para un profesor desactivado",
+          "description": "Pendiente de B3.1: solo se había probado con curl, porque sin «desactivar» no se podía montar en Postman.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{centroCId}},\n  \"fecha\": \"{{centroFecha}}\",\n  \"horaInicio\": \"16:00\",\n  \"horaFin\": \"17:00\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/ausencias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: el profesor no está activo', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('El profesor no está activo');",
                   "});"
                 ]
               }
