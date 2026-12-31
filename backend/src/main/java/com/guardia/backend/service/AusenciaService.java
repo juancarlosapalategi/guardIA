@@ -1,31 +1,58 @@
 package com.guardia.backend.service;
 
 import com.guardia.backend.entity.Ausencia;
+import com.guardia.backend.entity.Profesor;
+import com.guardia.backend.exception.NoEncontradoException;
 import com.guardia.backend.repository.AusenciaRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 
 @Service
 public class AusenciaService {
 
+    private static final List<String> ESTADOS =
+            List.of("PENDIENTE", "ACEPTADA", "RECHAZADA");
+
     private final AusenciaRepository ausenciaRepository;
     private final CoberturaService coberturaService;
+    private final GuardiaService guardiaService;
     private final HorarioService horarioService;
+    private final ProfesorService profesorService;
 
     public AusenciaService(AusenciaRepository ausenciaRepository,
                            CoberturaService coberturaService,
-                           HorarioService horarioService) {
+                           GuardiaService guardiaService,
+                           HorarioService horarioService,
+                           ProfesorService profesorService) {
 
         this.ausenciaRepository = ausenciaRepository;
         this.coberturaService = coberturaService;
+        this.guardiaService = guardiaService;
         this.horarioService = horarioService;
+        this.profesorService = profesorService;
     }
 
-    public List<Ausencia> listar() {
-        return ausenciaRepository.findAllByOrderByFechaDesc();
+    /**
+     * Todas las ausencias, o solo las de un estado.
+     *
+     * @param estado PENDIENTE, ACEPTADA o RECHAZADA; null o vacío = todas
+     */
+    public List<Ausencia> listar(String estado) {
+
+        if (estado == null || estado.isBlank()) {
+            return ausenciaRepository.findAllByOrderByFechaDescHoraInicioAsc();
+        }
+
+        if (!ESTADOS.contains(estado)) {
+            throw new IllegalArgumentException("Estado no válido");
+        }
+
+        return ausenciaRepository
+                .findByEstadoOrderByFechaDescHoraInicioAsc(estado);
     }
 
     public Ausencia buscarPorId(Long id) {
@@ -34,36 +61,46 @@ public class AusenciaService {
 
     public List<Ausencia> listarPorProfesor(Long profesorId) {
         return ausenciaRepository
-                .findByProfesorIdOrderByFechaDesc(profesorId);
+                .findByProfesorIdOrderByFechaDescHoraInicioAsc(profesorId);
     }
 
     public List<Ausencia> listarPorFecha(LocalDate fecha) {
         return ausenciaRepository.findByFecha(fecha);
     }
 
-    public List<Ausencia> listarPendientes() {
-        return ausenciaRepository.findByEstado("PENDIENTE");
-    }
-
+    /**
+     * Registra una ausencia PENDIENTE. La usan el profesor (para sí mismo)
+     * y jefatura (para cualquier profesor).
+     */
     @Transactional
-    public Ausencia registrar(Ausencia ausencia) {
+    public Ausencia registrar(Long profesorId, LocalDate fecha,
+                              LocalTime horaInicio, LocalTime horaFin,
+                              String observaciones) {
 
-        if (ausencia.getId() != null) {
-            throw new IllegalArgumentException(
-                    "La ausencia debe ser nueva");
-        }
-
-        if (ausencia.getProfesor() == null
-                || ausencia.getProfesor().getId() == null) {
-
+        if (profesorId == null) {
             throw new IllegalArgumentException(
                     "Selecciona un profesor");
         }
 
-        if (!ausencia.getProfesor().getUsuario().isActivo()) {
+        Profesor profesor = profesorService.buscarPorId(profesorId);
+
+        if (profesor == null) {
+            throw new NoEncontradoException(
+                    "Profesor no encontrado");
+        }
+
+        if (!profesor.getUsuario().isActivo()) {
             throw new IllegalArgumentException(
                     "El profesor no está activo");
         }
+
+        Ausencia ausencia = new Ausencia();
+
+        ausencia.setProfesor(profesor);
+        ausencia.setFecha(fecha);
+        ausencia.setHoraInicio(horaInicio);
+        ausencia.setHoraFin(horaFin);
+        ausencia.setObservaciones(observaciones);
 
         if (ausencia.getFecha() == null) {
             throw new IllegalArgumentException(
@@ -117,7 +154,7 @@ public class AusenciaService {
         Ausencia ausencia = buscarPorId(id);
 
         if (ausencia == null) {
-            throw new IllegalArgumentException(
+            throw new NoEncontradoException(
                     "Ausencia no encontrada");
         }
 
@@ -131,6 +168,9 @@ public class AusenciaService {
         ausenciaRepository.save(ausencia);
 
         coberturaService.generarCoberturas(ausencia);
+
+        // Un profesor ausente no puede hacer las guardias que tenía a esas horas
+        guardiaService.cancelarPorAusencia(ausencia);
     }
 
     @Transactional
@@ -139,7 +179,7 @@ public class AusenciaService {
         Ausencia ausencia = buscarPorId(id);
 
         if (ausencia == null) {
-            throw new IllegalArgumentException(
+            throw new NoEncontradoException(
                     "Ausencia no encontrada");
         }
 

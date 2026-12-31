@@ -18,7 +18,7 @@ Aplicación **Android** para gestionar las guardias del profesorado de un centro
 
 1. Un profesor comunica una ausencia (fecha + tramo horario), o jefatura la registra por él.
 2. Jefatura la acepta o la rechaza.
-3. Al aceptarla, el sistema cruza la ausencia con el horario del profesor y crea una **cobertura** por cada clase afectada.
+3. Al aceptarla, el sistema cruza la ausencia con el horario del profesor y crea una **cobertura** por cada clase afectada. Si el profesor tenía guardias a esas horas, se cancelan y sus coberturas vuelven a quedar pendientes.
 4. Para cada cobertura, el sistema calcula los **candidatos**: profesores activos que en ese tramo tienen una disponibilidad (hora no lectiva), no tienen clase, no están ausentes y no tienen ya otra guardia.
 5. Jefatura asigna la guardia a un candidato. Puede cambiarla o cancelarla (la cobertura vuelve a quedar pendiente).
 6. El profesor consulta su horario, sus guardias y sus ausencias.
@@ -185,23 +185,23 @@ Convención: `GET` lista o consulta, `POST` crea o ejecuta una acción, `PUT` mo
 |---|---|---|---|
 | GET | `/api/profesor/horario` | | `[HorarioDTO]` |
 | GET | `/api/profesor/guardias` | | `[GuardiaDTO]` (solo `ASIGNADA`) |
-| GET | `/api/profesor/ausencias` | | `[AusenciaDTO]` |
+| GET | `/api/profesor/ausencias` | | `[AusenciaDTO]` (la más reciente primero; en el mismo día, por hora) |
 | POST | `/api/profesor/ausencias` | `{fecha, horaInicio, horaFin, observaciones}` | `201 AusenciaDTO` |
 
 **Zona jefatura: día a día** (rol `ADMIN`)
 
 | Método | Ruta | Cuerpo / parámetros | Respuesta |
 |---|---|---|---|
-| GET | `/api/admin/ausencias` | `?estado=PENDIENTE` (opcional) | `[AusenciaDTO]` |
-| POST | `/api/admin/ausencias` | `{profesorId, fecha, horaInicio, horaFin, observaciones}` | `201 AusenciaDTO` |
-| POST | `/api/admin/ausencias/{id}/aceptar` | | `204` |
-| POST | `/api/admin/ausencias/{id}/rechazar` | | `204` |
-| GET | `/api/admin/guardias` | `?fecha=2026-12-14` (por defecto hoy) | `{coberturasPendientes:[CoberturaDTO], guardias:[GuardiaDTO]}` |
-| GET | `/api/admin/coberturas/{id}/candidatos` | | `[ProfesorDTO]` |
-| POST | `/api/admin/guardias` | `{coberturaId, profesorId}` | `201 GuardiaDTO` |
-| GET | `/api/admin/guardias/{id}/candidatos` | | `[ProfesorDTO]` (para cambiar el profesor) |
-| PUT | `/api/admin/guardias/{id}` | `{profesorId}` | `GuardiaDTO` |
-| POST | `/api/admin/guardias/{id}/cancelar` | | `204` |
+| GET | `/api/admin/ausencias` | `?estado=` (opcional): `PENDIENTE`, `ACEPTADA` o `RECHAZADA`; otro valor → 400 | `[AusenciaDTO]` (la más reciente primero; en el mismo día, por hora) |
+| POST | `/api/admin/ausencias` | `{profesorId, fecha, horaInicio, horaFin, observaciones}` | `201 AusenciaDTO` (`profesorId` inexistente → 404; profesor desactivado → 400) |
+| POST | `/api/admin/ausencias/{id}/aceptar` | | `204` (genera las coberturas y cancela las guardias `ASIGNADA` del profesor que coinciden con la ausencia: sus coberturas vuelven a `PENDIENTE`; ausencia inexistente → 404; si no está `PENDIENTE` → 400) |
+| POST | `/api/admin/ausencias/{id}/rechazar` | | `204` (ausencia inexistente → 404; si no está `PENDIENTE` → 400) |
+| GET | `/api/admin/guardias` | `?fecha=2026-12-14` (por defecto hoy) | `{coberturasPendientes:[CoberturaDTO], guardias:[GuardiaDTO]}` (`guardias` solo `ASIGNADA`: al cancelar una, su cobertura vuelve a `coberturasPendientes`; las dos listas por hora de inicio) |
+| GET | `/api/admin/coberturas/{id}/candidatos` | | `[ProfesorDTO]` (cobertura inexistente → 404; si no está `PENDIENTE` → 400) |
+| POST | `/api/admin/guardias` | `{coberturaId, profesorId}` | `201 GuardiaDTO` (cobertura o profesor inexistente → 404; 400 si la cobertura no está `PENDIENTE`, su ausencia no está `ACEPTADA` o el profesor no está disponible) |
+| GET | `/api/admin/guardias/{id}/candidatos` | | `[ProfesorDTO]` (para cambiar el profesor; no incluye al que ya la tiene; guardia inexistente → 404; si no está `ASIGNADA` → 400) |
+| PUT | `/api/admin/guardias/{id}` | `{profesorId}` | `GuardiaDTO` (guardia o profesor inexistente → 404; 400 si la guardia no está `ASIGNADA`, el profesor ya la tiene o no está disponible) |
+| POST | `/api/admin/guardias/{id}/cancelar` | | `204` (la cobertura vuelve a `PENDIENTE`; guardia inexistente → 404; ya cancelada → 400) |
 
 **Zona jefatura: datos del centro** (rol `ADMIN`)
 

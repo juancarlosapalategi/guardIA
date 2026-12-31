@@ -5,6 +5,7 @@ import com.guardia.backend.entity.Cobertura;
 import com.guardia.backend.entity.Guardia;
 import com.guardia.backend.entity.Horario;
 import com.guardia.backend.entity.Profesor;
+import com.guardia.backend.exception.NoEncontradoException;
 import com.guardia.backend.repository.AusenciaRepository;
 import com.guardia.backend.repository.CoberturaRepository;
 import com.guardia.backend.repository.GuardiaRepository;
@@ -56,27 +57,69 @@ public class GuardiaService {
                         profesorId, "ASIGNADA");
     }
 
-    public List<Guardia> listarPorFecha(LocalDate fecha) {
-        return guardiaRepository.findByCoberturaAusenciaFecha(fecha);
+    public List<Guardia> listarAsignadasPorFecha(LocalDate fecha) {
+        return guardiaRepository
+                .findByCoberturaAusenciaFechaAndEstadoOrderByCoberturaHoraInicioAscCoberturaGrupoNombreAsc(
+                        fecha, "ASIGNADA");
     }
 
     /**
-     * Profesores que pueden cubrir la cobertura.
-     *
-     * @param guardiaActualId al cambiar el profesor de una guardia, su id:
-     *                        así esa guardia no cuenta como solape. Al
-     *                        asignar una guardia nueva, {@code null}.
+     * Profesores a los que se puede asignar una cobertura pendiente.
      */
-    public List<Profesor> buscarCandidatos(
-            Long coberturaId, Long guardiaActualId) {
+    public List<Profesor> buscarCandidatos(Long coberturaId) {
 
         Cobertura cobertura = coberturaRepository
                 .findById(coberturaId).orElse(null);
 
         if (cobertura == null) {
-            throw new IllegalArgumentException(
+            throw new NoEncontradoException(
                     "Cobertura no encontrada");
         }
+
+        // Mismo mensaje que asignar: no se ofrece una lista que luego no se puede usar
+        if (!cobertura.getEstado().equals("PENDIENTE")) {
+            throw new IllegalArgumentException(
+                    "La cobertura no está pendiente");
+        }
+
+        return candidatos(cobertura, null);
+    }
+
+    /**
+     * Profesores a los que se puede pasar una guardia asignada.
+     * No incluye al que ya la tiene.
+     */
+    public List<Profesor> buscarCandidatosParaCambiar(Long guardiaId) {
+
+        Guardia guardia = buscarPorId(guardiaId);
+
+        if (guardia == null) {
+            throw new NoEncontradoException(
+                    "Guardia no encontrada");
+        }
+
+        // Mismo mensaje que modificar
+        if (!guardia.getEstado().equals("ASIGNADA")) {
+            throw new IllegalArgumentException(
+                    "La guardia no está asignada");
+        }
+
+        List<Profesor> candidatos =
+                candidatos(guardia.getCobertura(), guardiaId);
+
+        candidatos.removeIf(profesor ->
+                profesor.getId().equals(guardia.getProfesor().getId()));
+
+        return candidatos;
+    }
+
+    /**
+     * @param guardiaActualId al cambiar el profesor de una guardia, su id:
+     *                        así esa guardia no cuenta como solape. Al
+     *                        asignar una guardia nueva, {@code null}.
+     */
+    private List<Profesor> candidatos(
+            Cobertura cobertura, Long guardiaActualId) {
 
         List<Profesor> candidatos = new ArrayList<>();
 
@@ -191,17 +234,12 @@ public class GuardiaService {
         Cobertura cobertura = coberturaRepository
                 .findById(coberturaId).orElse(null);
 
-        Profesor profesor = profesorService.buscarPorId(profesorId);
-
         if (cobertura == null) {
-            throw new IllegalArgumentException(
+            throw new NoEncontradoException(
                     "Cobertura no encontrada");
         }
 
-        if (profesor == null) {
-            throw new IllegalArgumentException(
-                    "Profesor no encontrado");
-        }
+        Profesor profesor = buscarProfesor(profesorId);
 
         if (!cobertura.getEstado().equals("PENDIENTE")) {
             throw new IllegalArgumentException(
@@ -241,25 +279,26 @@ public class GuardiaService {
     }
 
     @Transactional
-    public void modificar(Long guardiaId, Long profesorId) {
+    public Guardia modificar(Long guardiaId, Long profesorId) {
 
         Guardia guardia = buscarPorId(guardiaId);
 
-        Profesor profesor = profesorService.buscarPorId(profesorId);
-
         if (guardia == null) {
-            throw new IllegalArgumentException(
+            throw new NoEncontradoException(
                     "Guardia no encontrada");
         }
 
-        if (profesor == null) {
-            throw new IllegalArgumentException(
-                    "Profesor no encontrado");
-        }
+        Profesor profesor = buscarProfesor(profesorId);
 
         if (!guardia.getEstado().equals("ASIGNADA")) {
             throw new IllegalArgumentException(
                     "La guardia no está asignada");
+        }
+
+        // Los candidatos no lo ofrecen: no se acepta un cambio que no cambia nada
+        if (guardia.getProfesor().getId().equals(profesor.getId())) {
+            throw new IllegalArgumentException(
+                    "El profesor ya tiene esta guardia");
         }
 
         if (!puedeRealizarGuardia(
@@ -271,7 +310,7 @@ public class GuardiaService {
 
         guardia.setProfesor(profesor);
 
-        guardiaRepository.save(guardia);
+        return guardiaRepository.save(guardia);
     }
 
     @Transactional
@@ -280,7 +319,7 @@ public class GuardiaService {
         Guardia guardia = buscarPorId(guardiaId);
 
         if (guardia == null) {
-            throw new IllegalArgumentException(
+            throw new NoEncontradoException(
                     "Guardia no encontrada");
         }
 
@@ -288,6 +327,44 @@ public class GuardiaService {
             throw new IllegalArgumentException(
                     "La guardia ya está cancelada");
         }
+
+        marcarCancelada(guardia);
+    }
+
+    /**
+     * Al aceptar una ausencia: cancela las guardias ASIGNADA del profesor
+     * ausente que coinciden con sus horas. Sus coberturas vuelven a
+     * PENDIENTE, como al cancelar una guardia a mano.
+     */
+    @Transactional
+    public void cancelarPorAusencia(Ausencia ausencia) {
+
+        List<Guardia> guardias =
+                guardiaRepository
+                        .findByProfesorIdAndCoberturaAusenciaFecha(
+                                ausencia.getProfesor().getId(),
+                                ausencia.getFecha());
+
+        for (Guardia guardia : guardias) {
+
+            if (!guardia.getEstado().equals("ASIGNADA")) {
+                continue;
+            }
+
+            Cobertura cobertura = guardia.getCobertura();
+
+            if (horarioService.coincidenHoras(
+                    ausencia.getHoraInicio(),
+                    ausencia.getHoraFin(),
+                    cobertura.getHoraInicio(),
+                    cobertura.getHoraFin())) {
+
+                marcarCancelada(guardia);
+            }
+        }
+    }
+
+    private void marcarCancelada(Guardia guardia) {
 
         guardia.setEstado("CANCELADA");
 
@@ -298,5 +375,17 @@ public class GuardiaService {
         cobertura.setEstado("PENDIENTE");
 
         coberturaRepository.save(cobertura);
+    }
+
+    private Profesor buscarProfesor(Long profesorId) {
+
+        Profesor profesor = profesorService.buscarPorId(profesorId);
+
+        if (profesor == null) {
+            throw new NoEncontradoException(
+                    "Profesor no encontrado");
+        }
+
+        return profesor;
     }
 }

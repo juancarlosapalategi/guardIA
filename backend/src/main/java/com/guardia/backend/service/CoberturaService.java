@@ -47,8 +47,9 @@ public class CoberturaService {
 
     public List<Cobertura> listarPendientesPorFecha(LocalDate fecha) {
 
-        return coberturaRepository.findByAusenciaFechaAndEstado(
-                fecha, "PENDIENTE");
+        return coberturaRepository
+                .findByAusenciaFechaAndEstadoOrderByHoraInicioAscGrupoNombreAsc(
+                        fecha, "PENDIENTE");
     }
 
     @Transactional
