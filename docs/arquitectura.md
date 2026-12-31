@@ -198,10 +198,10 @@ Convención: `GET` lista o consulta, `POST` crea o ejecuta una acción, `PUT` mo
 | POST | `/api/admin/ausencias/{id}/rechazar` | | `204` |
 | GET | `/api/admin/guardias` | `?fecha=2026-12-14` (por defecto hoy) | `{coberturasPendientes:[CoberturaDTO], guardias:[GuardiaDTO]}` (`guardias` solo `ASIGNADA`: al cancelar una, su cobertura vuelve a `coberturasPendientes`; las dos listas por hora de inicio) |
 | GET | `/api/admin/coberturas/{id}/candidatos` | | `[ProfesorDTO]` (cobertura inexistente → 404; si no está `PENDIENTE` → 400) |
-| POST | `/api/admin/guardias` | `{coberturaId, profesorId}` | `201 GuardiaDTO` |
+| POST | `/api/admin/guardias` | `{coberturaId, profesorId}` | `201 GuardiaDTO` (cobertura o profesor inexistente → 404; 400 si la cobertura no está `PENDIENTE`, su ausencia no está `ACEPTADA` o el profesor no está disponible) |
 | GET | `/api/admin/guardias/{id}/candidatos` | | `[ProfesorDTO]` (para cambiar el profesor; no incluye al que ya la tiene; guardia inexistente → 404; si no está `ASIGNADA` → 400) |
-| PUT | `/api/admin/guardias/{id}` | `{profesorId}` | `GuardiaDTO` |
-| POST | `/api/admin/guardias/{id}/cancelar` | | `204` |
+| PUT | `/api/admin/guardias/{id}` | `{profesorId}` | `GuardiaDTO` (guardia o profesor inexistente → 404; 400 si la guardia no está `ASIGNADA`, el profesor ya la tiene o no está disponible) |
+| POST | `/api/admin/guardias/{id}/cancelar` | | `204` (la cobertura vuelve a `PENDIENTE`; guardia inexistente → 404; ya cancelada → 400) |
 
 **Zona jefatura: datos del centro** (rol `ADMIN`)
 

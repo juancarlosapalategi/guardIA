@@ -234,17 +234,12 @@ public class GuardiaService {
         Cobertura cobertura = coberturaRepository
                 .findById(coberturaId).orElse(null);
 
-        Profesor profesor = profesorService.buscarPorId(profesorId);
-
         if (cobertura == null) {
-            throw new IllegalArgumentException(
+            throw new NoEncontradoException(
                     "Cobertura no encontrada");
         }
 
-        if (profesor == null) {
-            throw new IllegalArgumentException(
-                    "Profesor no encontrado");
-        }
+        Profesor profesor = buscarProfesor(profesorId);
 
         if (!cobertura.getEstado().equals("PENDIENTE")) {
             throw new IllegalArgumentException(
@@ -284,25 +279,26 @@ public class GuardiaService {
     }
 
     @Transactional
-    public void modificar(Long guardiaId, Long profesorId) {
+    public Guardia modificar(Long guardiaId, Long profesorId) {
 
         Guardia guardia = buscarPorId(guardiaId);
 
-        Profesor profesor = profesorService.buscarPorId(profesorId);
-
         if (guardia == null) {
-            throw new IllegalArgumentException(
+            throw new NoEncontradoException(
                     "Guardia no encontrada");
         }
 
-        if (profesor == null) {
-            throw new IllegalArgumentException(
-                    "Profesor no encontrado");
-        }
+        Profesor profesor = buscarProfesor(profesorId);
 
         if (!guardia.getEstado().equals("ASIGNADA")) {
             throw new IllegalArgumentException(
                     "La guardia no está asignada");
+        }
+
+        // Los candidatos no lo ofrecen: no se acepta un cambio que no cambia nada
+        if (guardia.getProfesor().getId().equals(profesor.getId())) {
+            throw new IllegalArgumentException(
+                    "El profesor ya tiene esta guardia");
         }
 
         if (!puedeRealizarGuardia(
@@ -314,7 +310,7 @@ public class GuardiaService {
 
         guardia.setProfesor(profesor);
 
-        guardiaRepository.save(guardia);
+        return guardiaRepository.save(guardia);
     }
 
     @Transactional
@@ -323,7 +319,7 @@ public class GuardiaService {
         Guardia guardia = buscarPorId(guardiaId);
 
         if (guardia == null) {
-            throw new IllegalArgumentException(
+            throw new NoEncontradoException(
                     "Guardia no encontrada");
         }
 
@@ -341,5 +337,17 @@ public class GuardiaService {
         cobertura.setEstado("PENDIENTE");
 
         coberturaRepository.save(cobertura);
+    }
+
+    private Profesor buscarProfesor(Long profesorId) {
+
+        Profesor profesor = profesorService.buscarPorId(profesorId);
+
+        if (profesor == null) {
+            throw new NoEncontradoException(
+                    "Profesor no encontrado");
+        }
+
+        return profesor;
     }
 }
