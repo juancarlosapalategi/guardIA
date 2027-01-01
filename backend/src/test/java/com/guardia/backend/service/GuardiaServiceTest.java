@@ -6,6 +6,7 @@ import com.guardia.backend.entity.Guardia;
 import com.guardia.backend.entity.Horario;
 import com.guardia.backend.entity.Profesor;
 import com.guardia.backend.entity.Usuario;
+import com.guardia.backend.exception.NoEncontradoException;
 import com.guardia.backend.repository.AusenciaRepository;
 import com.guardia.backend.repository.CoberturaRepository;
 import com.guardia.backend.repository.GuardiaRepository;
@@ -19,8 +20,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -216,5 +220,63 @@ class GuardiaServiceTest {
 
         verify(disponibilidadService, never())
                 .estaDisponible(anyLong(), anyInt(), any(), any());
+    }
+
+    // Cambiar y cancelar leen la guardia bloqueada (SELECT ... FOR UPDATE): si
+    // otra petición la cambió o la canceló mientras esperaba, la lee así (B5.9)
+
+    private Guardia bloqueada(String estado) {
+        Guardia guardia = new Guardia();
+        guardia.setId(30L);
+        guardia.setEstado(estado);
+        guardia.setProfesor(profesor(3L, true));
+        guardia.setCobertura(cobertura);
+        cobertura.setEstado(estado.equals("ASIGNADA") ? "CUBIERTA" : "PENDIENTE");
+        when(guardiaRepository.findBloqueadaById(30L)).thenReturn(Optional.of(guardia));
+        return guardia;
+    }
+
+    @Test
+    void cambiarUnaGuardiaQueOtraPeticionYaHaCanceladoDa400() {
+        bloqueada("CANCELADA");
+        when(profesorService.buscarPorId(2L)).thenReturn(candidato);
+
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> guardiaService.modificar(30L, 2L));
+
+        assertEquals("La guardia no está asignada", e.getMessage());
+        verify(guardiaRepository, never()).save(any());
+    }
+
+    @Test
+    void cancelarUnaGuardiaQueOtraPeticionYaHaCanceladoDa400() {
+        bloqueada("CANCELADA");
+
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> guardiaService.cancelar(30L));
+
+        assertEquals("La guardia ya está cancelada", e.getMessage());
+        verify(guardiaRepository, never()).save(any());
+    }
+
+    @Test
+    void cancelarDespuesDeUnCambioSigueSiendoValido() {
+        // La otra petición le puso otro profesor: sigue ASIGNADA
+        Guardia guardia = bloqueada("ASIGNADA");
+        guardia.setProfesor(candidato);
+
+        guardiaService.cancelar(30L);
+
+        assertEquals("CANCELADA", guardia.getEstado());
+        assertEquals("PENDIENTE", cobertura.getEstado());
+        verify(guardiaRepository, never()).findById(any());
+    }
+
+    @Test
+    void cambiarOCancelarUnaGuardiaInexistenteEsNoEncontrada() {
+        when(guardiaRepository.findBloqueadaById(99L)).thenReturn(Optional.empty());
+
+        assertThrows(NoEncontradoException.class, () -> guardiaService.modificar(99L, 2L));
+        assertThrows(NoEncontradoException.class, () -> guardiaService.cancelar(99L));
     }
 }

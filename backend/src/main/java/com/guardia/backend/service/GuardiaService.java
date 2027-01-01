@@ -283,12 +283,7 @@ public class GuardiaService {
     @Transactional
     public Guardia modificar(Long guardiaId, Long profesorId) {
 
-        Guardia guardia = buscarPorId(guardiaId);
-
-        if (guardia == null) {
-            throw new NoEncontradoException(
-                    "Guardia no encontrada");
-        }
+        Guardia guardia = buscarBloqueada(guardiaId);
 
         Profesor profesor = buscarProfesor(profesorId);
 
@@ -318,12 +313,7 @@ public class GuardiaService {
     @Transactional
     public void cancelar(Long guardiaId) {
 
-        Guardia guardia = buscarPorId(guardiaId);
-
-        if (guardia == null) {
-            throw new NoEncontradoException(
-                    "Guardia no encontrada");
-        }
+        Guardia guardia = buscarBloqueada(guardiaId);
 
         if (!guardia.getEstado().equals("ASIGNADA")) {
             throw new IllegalArgumentException(
@@ -398,6 +388,19 @@ public class GuardiaService {
         cobertura.setEstado("PENDIENTE");
 
         coberturaRepository.save(cobertura);
+    }
+
+    /**
+     * Para cambiar o cancelar: lee la guardia bloqueada hasta el final de la
+     * transacción, como asignar hace con la cobertura. Si llegan a la vez un
+     * cambio y una cancelación, la segunda espera y lee la guardia como la
+     * dejó la primera. Tiene que ser la primera lectura de la guardia en la
+     * transacción: si no, Hibernate devolvería la copia que ya tuviera leída.
+     */
+    private Guardia buscarBloqueada(Long guardiaId) {
+        return guardiaRepository.findBloqueadaById(guardiaId)
+                .orElseThrow(() -> new NoEncontradoException(
+                        "Guardia no encontrada"));
     }
 
     private Profesor buscarProfesor(Long profesorId) {

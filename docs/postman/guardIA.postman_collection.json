@@ -411,6 +411,71 @@
           ]
         },
         {
+          "name": "nueva ausencia con observaciones solo de espacios",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fecha\": \"{{ausenciaFecha}}\",\n  \"horaInicio\": \"10:00\",\n  \"horaFin\": \"11:00\",\n  \"observaciones\": \"   \\u00A0 \"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/profesor/ausencias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Mismo día que «nueva ausencia», a otra hora: no solapa",
+                  "pm.test('201: una observación vacía se guarda como null', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().observaciones).to.eql(null);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "nueva ausencia con 498 letras entre espacios",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fecha\": \"{{ausenciaFecha}}\",\n  \"horaInicio\": \"11:00\",\n  \"horaFin\": \"12:00\",\n  \"observaciones\": \"{{observacionesLargas}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/profesor/ausencias"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// 4 espacios + 498 letras + 4 espacios: 506 caracteres, pero sin los de los extremos caben en 500",
+                  "pm.variables.set('observacionesLargas', '    ' + 'a'.repeat(498) + '    ');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201: los espacios de los extremos no cuentan para el límite de 500', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().observaciones).to.eql('a'.repeat(498));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "nueva ausencia sin fecha",
           "request": {
             "method": "POST",

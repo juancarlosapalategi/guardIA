@@ -15,6 +15,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -220,5 +221,62 @@ class AusenciaServiceTest {
     void horasQueSinSegundosSonIgualesNoSonValidas() {
         assertEquals("Las horas no son válidas",
                 rechaza(LUNES, "09:00:10", "09:00:50").getMessage());
+    }
+
+    // Aceptar y rechazar leen la ausencia bloqueada (SELECT ... FOR UPDATE):
+    // si otra petición la revisó mientras esperaba, la lee ya revisada (B5.9)
+
+    private Ausencia bloqueada(String estado) {
+        Ausencia ausencia = existente(estado, "09:00", "11:00");
+        ausencia.setId(20L);
+        ausencia.setProfesor(profesor);
+        ausencia.setFecha(LUNES);
+        when(ausenciaRepository.findBloqueadaById(20L)).thenReturn(Optional.of(ausencia));
+        return ausencia;
+    }
+
+    @Test
+    void aceptarUnaPendienteGeneraLasCoberturasYCancelaSusGuardias() {
+        Ausencia ausencia = bloqueada("PENDIENTE");
+
+        ausenciaService.aceptar(20L);
+
+        assertEquals("ACEPTADA", ausencia.getEstado());
+        verify(coberturaService).generarCoberturas(ausencia);
+        verify(guardiaService).cancelarPorAusencia(ausencia);
+        verify(ausenciaRepository, never()).findById(any());
+    }
+
+    @Test
+    void aceptarUnaQueOtraPeticionYaHaRevisadoDa400SinGenerarCoberturas() {
+        for (String estado : new String[]{"ACEPTADA", "RECHAZADA"}) {
+            bloqueada(estado);
+
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                    () -> ausenciaService.aceptar(20L));
+
+            assertEquals("La ausencia ya ha sido revisada", e.getMessage());
+        }
+        verify(coberturaService, never()).generarCoberturas(any());
+        verify(ausenciaRepository, never()).save(any());
+    }
+
+    @Test
+    void rechazarUnaQueOtraPeticionYaHaRevisadoDa400() {
+        bloqueada("ACEPTADA");
+
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> ausenciaService.rechazar(20L));
+
+        assertEquals("La ausencia ya ha sido revisada", e.getMessage());
+        verify(ausenciaRepository, never()).save(any());
+    }
+
+    @Test
+    void aceptarORechazarUnaInexistenteEsNoEncontrada() {
+        when(ausenciaRepository.findBloqueadaById(99L)).thenReturn(Optional.empty());
+
+        assertThrows(NoEncontradoException.class, () -> ausenciaService.aceptar(99L));
+        assertThrows(NoEncontradoException.class, () -> ausenciaService.rechazar(99L));
     }
 }

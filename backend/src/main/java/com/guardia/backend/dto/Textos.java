@@ -21,4 +21,13 @@ final class Textos {
                 .replace('\u202F', ' ')   // espacio duro estrecho
                 .strip();
     }
+
+    // Igual que limpiar, para campos que se pueden dejar en blanco: si no
+    // queda nada, null (no se guarda un texto vacío).
+    static String limpiarOpcional(String texto) {
+
+        String limpio = limpiar(texto);
+
+        return limpio == null || limpio.isEmpty() ? null : limpio;
+    }
 }

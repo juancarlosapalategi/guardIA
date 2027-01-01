@@ -15,4 +15,8 @@ public record NuevaAusenciaAdminDTO(
         @NotNull(message = "Selecciona la hora de fin") LocalTime horaFin,
         @Size(max = 500, message = "Las observaciones no pueden superar los 500 caracteres")
         String observaciones) {
+
+    public NuevaAusenciaAdminDTO {
+        observaciones = Textos.limpiarOpcional(observaciones);
+    }
 }

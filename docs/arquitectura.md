@@ -175,7 +175,7 @@ Mejora opcional, solo si sobra tiempo: cambiar a token JWT (`POST /api/auth/logi
 
 Convención: `GET` lista o consulta, `POST` crea o ejecuta una acción, `PUT` modifica, `DELETE` borra. Las acciones de estado (`aceptar`, `cancelar`, `activar`...) son `POST` sobre una subruta con el nombre de la acción.
 
-**Errores** (todas las rutas): el cuerpo es siempre `{"mensaje": "..."}`, en español y listo para enseñarlo tal cual.
+**Errores** (todas las rutas): el cuerpo es siempre `{"mensaje": "..."}`, en español y listo para enseñarlo tal cual, salvo URL mal formadas, que rechazan el cortafuegos de Spring Security o Tomcat, o un `Accept` que no admita JSON.
 
 | Código | Cuándo | `mensaje` |
 |---|---|---|
@@ -188,8 +188,9 @@ Convención: `GET` lista o consulta, `POST` crea o ejecuta una acción, `PUT` mo
 | 409 | Dos peticiones a la vez sobre lo mismo (dos altas con el mismo nombre o correo, dos ediciones del mismo registro). No queda nada a medias; al reintentar llega el 400 de la regla | «Otra persona ha cambiado estos datos a la vez. Vuelve a intentarlo» |
 | 415 | Cuerpo que no es `application/json` | «Los datos deben enviarse en JSON» |
 | 500 | Fallo del servidor (sin detalles internos) | «Error interno del servidor» |
+| Otros | Otros errores de Spring conservan su código (por ejemplo, 406) | Genérico: la app se guía por el código |
 
-**Formatos de entrada** (todas las rutas): las horas se guardan sin segundos (`"09:00:30"` se guarda y se devuelve como `"09:00:00"`). En los textos se quitan los espacios de los extremos (también los espacios duros, U+00A0) antes de comprobar si están vacíos y su longitud. La contraseña se guarda tal cual.
+**Formatos de entrada** (todas las rutas): las horas se guardan sin segundos (`"09:00:30"` se guarda y se devuelve como `"09:00:00"`). En los textos, los espacios duros (U+00A0, U+2007 y U+202F) se cambian por espacios normales, también los del interior, y se quitan los espacios de los extremos antes de comprobar si están vacíos y su longitud. Las `observaciones` de una ausencia que quedan vacías se guardan como `null`. La contraseña se guarda tal cual.
 
 **Común**
 
@@ -212,14 +213,14 @@ Convención: `GET` lista o consulta, `POST` crea o ejecuta una acción, `PUT` mo
 |---|---|---|---|
 | GET | `/api/admin/ausencias` | `?estado=` (opcional): `PENDIENTE`, `ACEPTADA` o `RECHAZADA`; otro valor → 400 | `[AusenciaDTO]` (la más reciente primero; en el mismo día, por hora) |
 | POST | `/api/admin/ausencias` | `{profesorId, fecha, horaInicio, horaFin, observaciones}` (mismo margen de fechas que la del profesor) | `201 AusenciaDTO` (`profesorId` inexistente → 404; profesor desactivado o fecha fuera del margen → 400) |
-| POST | `/api/admin/ausencias/{id}/aceptar` | | `204` (genera las coberturas y cancela las guardias `ASIGNADA` del profesor que coinciden con la ausencia: sus coberturas vuelven a `PENDIENTE`; ausencia inexistente → 404; si no está `PENDIENTE` → 400) |
-| POST | `/api/admin/ausencias/{id}/rechazar` | | `204` (ausencia inexistente → 404; si no está `PENDIENTE` → 400) |
+| POST | `/api/admin/ausencias/{id}/aceptar` | | `204` (genera las coberturas y cancela las guardias `ASIGNADA` del profesor que coinciden con la ausencia: sus coberturas vuelven a `PENDIENTE`; ausencia inexistente → 404; si no está `PENDIENTE` → 400). Si llegan a la vez dos revisiones de la misma ausencia (aceptar o rechazar), una da 204 y la otra 400 «La ausencia ya ha sido revisada»: nunca se generan coberturas repetidas |
+| POST | `/api/admin/ausencias/{id}/rechazar` | | `204` (ausencia inexistente → 404; si no está `PENDIENTE` → 400). Con dos revisiones a la vez, como en `aceptar` |
 | GET | `/api/admin/guardias` | `?fecha=2026-12-14` (por defecto hoy) | `{coberturasPendientes:[CoberturaDTO], guardias:[GuardiaDTO]}` (`guardias` solo `ASIGNADA`: al cancelar una, su cobertura vuelve a `coberturasPendientes`; las dos listas por hora de inicio) |
 | GET | `/api/admin/coberturas/{id}/candidatos` | | `[ProfesorDTO]` (cobertura inexistente → 404; si no está `PENDIENTE` → 400) |
 | POST | `/api/admin/guardias` | `{coberturaId, profesorId}` | `201 GuardiaDTO` (cobertura o profesor inexistente → 404; 400 si la cobertura no está `PENDIENTE`, su ausencia no está `ACEPTADA` o el profesor no está disponible). Si llegan dos asignaciones de la misma cobertura a la vez, una da 201 y la otra 400 «La cobertura no está pendiente» |
 | GET | `/api/admin/guardias/{id}/candidatos` | | `[ProfesorDTO]` (para cambiar el profesor; no incluye al que ya la tiene; guardia inexistente → 404; si no está `ASIGNADA` → 400) |
-| PUT | `/api/admin/guardias/{id}` | `{profesorId}` | `GuardiaDTO` (guardia o profesor inexistente → 404; 400 si la guardia no está `ASIGNADA`, el profesor ya la tiene o no está disponible) |
-| POST | `/api/admin/guardias/{id}/cancelar` | | `204` (la cobertura vuelve a `PENDIENTE`; guardia inexistente → 404; ya cancelada → 400) |
+| PUT | `/api/admin/guardias/{id}` | `{profesorId}` | `GuardiaDTO` (guardia o profesor inexistente → 404; 400 si la guardia no está `ASIGNADA`, el profesor ya la tiene o no está disponible). Si llegan a la vez un cambio y una cancelación de la misma guardia, se hacen una detrás de otra: si la cancelación va primero, el cambio da 400 «La guardia no está asignada» |
+| POST | `/api/admin/guardias/{id}/cancelar` | | `204` (la cobertura vuelve a `PENDIENTE`; guardia inexistente → 404; ya cancelada → 400). Cancelar justo después de un cambio sigue siendo válido (204); con dos cancelaciones a la vez, una da 204 y la otra 400 «La guardia ya está cancelada» |
 
 **Zona jefatura: datos del centro** (rol `ADMIN`)
 
