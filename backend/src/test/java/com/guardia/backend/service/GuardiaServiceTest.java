@@ -1,0 +1,220 @@
+package com.guardia.backend.service;
+
+import com.guardia.backend.entity.Ausencia;
+import com.guardia.backend.entity.Cobertura;
+import com.guardia.backend.entity.Guardia;
+import com.guardia.backend.entity.Horario;
+import com.guardia.backend.entity.Profesor;
+import com.guardia.backend.entity.Usuario;
+import com.guardia.backend.repository.AusenciaRepository;
+import com.guardia.backend.repository.CoberturaRepository;
+import com.guardia.backend.repository.GuardiaRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class GuardiaServiceTest {
+
+    // Lunes
+    private static final LocalDate LUNES = LocalDate.of(2027, 1, 4);
+
+    @Mock
+    private GuardiaRepository guardiaRepository;
+    @Mock
+    private CoberturaRepository coberturaRepository;
+    @Mock
+    private AusenciaRepository ausenciaRepository;
+    @Mock
+    private ProfesorService profesorService;
+    @Mock
+    private HorarioService horarioService;
+    @Mock
+    private DisponibilidadService disponibilidadService;
+
+    @InjectMocks
+    private GuardiaService guardiaService;
+
+    private Profesor ausente;
+    private Profesor candidato;
+    private Cobertura cobertura;
+
+    @BeforeEach
+    void preparar() {
+        ausente = profesor(1L, true);
+        candidato = profesor(2L, true);
+
+        Ausencia ausencia = new Ausencia();
+        ausencia.setProfesor(ausente);
+        ausencia.setFecha(LUNES);
+        ausencia.setHoraInicio(LocalTime.of(9, 0));
+        ausencia.setHoraFin(LocalTime.of(10, 0));
+        ausencia.setEstado("ACEPTADA");
+
+        cobertura = new Cobertura();
+        cobertura.setId(7L);
+        cobertura.setAusencia(ausencia);
+        cobertura.setHoraInicio(LocalTime.of(9, 0));
+        cobertura.setHoraFin(LocalTime.of(10, 0));
+
+        // Caso válido por defecto: disponible y sin nada que choque
+        lenient().when(disponibilidadService.estaDisponible(
+                anyLong(), anyInt(), any(), any())).thenReturn(true);
+        lenient().when(horarioService.listarPorProfesorYDia(anyLong(), anyInt()))
+                .thenReturn(List.of());
+        lenient().when(horarioService.coincidenHoras(any(), any(), any(), any()))
+                .thenCallRealMethod();
+        lenient().when(ausenciaRepository.findByProfesorIdAndFecha(anyLong(), any()))
+                .thenReturn(List.of());
+        lenient().when(guardiaRepository
+                .findByProfesorIdAndCoberturaAusenciaFecha(anyLong(), any()))
+                .thenReturn(List.of());
+    }
+
+    private Profesor profesor(Long id, boolean activo) {
+        Usuario usuario = new Usuario();
+        usuario.setActivo(activo);
+
+        Profesor profesor = new Profesor();
+        profesor.setId(id);
+        profesor.setUsuario(usuario);
+        return profesor;
+    }
+
+    private Horario horario(String inicio, String fin) {
+        Horario horario = new Horario();
+        horario.setHoraInicio(LocalTime.parse(inicio));
+        horario.setHoraFin(LocalTime.parse(fin));
+        return horario;
+    }
+
+    private Ausencia ausenciaDe(String estado, String inicio, String fin) {
+        Ausencia ausencia = new Ausencia();
+        ausencia.setEstado(estado);
+        ausencia.setHoraInicio(LocalTime.parse(inicio));
+        ausencia.setHoraFin(LocalTime.parse(fin));
+        return ausencia;
+    }
+
+    private Guardia guardia(Long id, String estado, String inicio, String fin) {
+        Cobertura otra = new Cobertura();
+        otra.setHoraInicio(LocalTime.parse(inicio));
+        otra.setHoraFin(LocalTime.parse(fin));
+
+        Guardia guardia = new Guardia();
+        guardia.setId(id);
+        guardia.setEstado(estado);
+        guardia.setCobertura(otra);
+        return guardia;
+    }
+
+    @Test
+    void unProfesorLibreYDisponiblePuedeHacerLaGuardia() {
+        assertTrue(guardiaService.puedeRealizarGuardia(candidato, cobertura, null));
+    }
+
+    @Test
+    void rechazaAUnProfesorDesactivado() {
+        Profesor inactivo = profesor(3L, false);
+
+        assertFalse(guardiaService.puedeRealizarGuardia(inactivo, cobertura, null));
+    }
+
+    @Test
+    void rechazaAlProfesorAusente() {
+        assertFalse(guardiaService.puedeRealizarGuardia(ausente, cobertura, null));
+    }
+
+    @Test
+    void rechazaSiNoEstaDisponibleEnEsaFranja() {
+        // Lunes = día 1
+        when(disponibilidadService.estaDisponible(
+                2L, 1, LocalTime.of(9, 0), LocalTime.of(10, 0))).thenReturn(false);
+
+        assertFalse(guardiaService.puedeRealizarGuardia(candidato, cobertura, null));
+    }
+
+    @Test
+    void rechazaSiTieneClaseEnEsaFranja() {
+        when(horarioService.listarPorProfesorYDia(2L, 1))
+                .thenReturn(List.of(horario("09:30", "10:30")));
+
+        assertFalse(guardiaService.puedeRealizarGuardia(candidato, cobertura, null));
+    }
+
+    @Test
+    void unaClaseJustoAntesNoImpide() {
+        when(horarioService.listarPorProfesorYDia(2L, 1))
+                .thenReturn(List.of(horario("08:00", "09:00")));
+
+        assertTrue(guardiaService.puedeRealizarGuardia(candidato, cobertura, null));
+    }
+
+    @Test
+    void rechazaSiTieneUnaAusenciaPendienteOAceptadaEnEsaFranja() {
+        when(ausenciaRepository.findByProfesorIdAndFecha(2L, LUNES))
+                .thenReturn(List.of(ausenciaDe("PENDIENTE", "09:00", "11:00")));
+
+        assertFalse(guardiaService.puedeRealizarGuardia(candidato, cobertura, null));
+    }
+
+    @Test
+    void unaAusenciaRechazadaNoImpide() {
+        when(ausenciaRepository.findByProfesorIdAndFecha(2L, LUNES))
+                .thenReturn(List.of(ausenciaDe("RECHAZADA", "09:00", "11:00")));
+
+        assertTrue(guardiaService.puedeRealizarGuardia(candidato, cobertura, null));
+    }
+
+    @Test
+    void rechazaSiYaTieneOtraGuardiaAsignadaQueSolapa() {
+        when(guardiaRepository.findByProfesorIdAndCoberturaAusenciaFecha(2L, LUNES))
+                .thenReturn(List.of(guardia(50L, "ASIGNADA", "09:30", "10:30")));
+
+        assertFalse(guardiaService.puedeRealizarGuardia(candidato, cobertura, null));
+    }
+
+    @Test
+    void unaGuardiaCanceladaNoImpide() {
+        when(guardiaRepository.findByProfesorIdAndCoberturaAusenciaFecha(2L, LUNES))
+                .thenReturn(List.of(guardia(50L, "CANCELADA", "09:00", "10:00")));
+
+        assertTrue(guardiaService.puedeRealizarGuardia(candidato, cobertura, null));
+    }
+
+    @Test
+    void laGuardiaQueSeEstaCambiandoNoCuentaComoSolape() {
+        when(guardiaRepository.findByProfesorIdAndCoberturaAusenciaFecha(2L, LUNES))
+                .thenReturn(List.of(guardia(50L, "ASIGNADA", "09:00", "10:00")));
+
+        assertTrue(guardiaService.puedeRealizarGuardia(candidato, cobertura, 50L));
+        // Con otro id (o al asignar una nueva) sí solapa
+        assertFalse(guardiaService.puedeRealizarGuardia(candidato, cobertura, 51L));
+        assertFalse(guardiaService.puedeRealizarGuardia(candidato, cobertura, null));
+    }
+
+    @Test
+    void elProfesorDesactivadoSeDescartaSinConsultarNada() {
+        guardiaService.puedeRealizarGuardia(profesor(3L, false), cobertura, null);
+
+        verify(disponibilidadService, never())
+                .estaDisponible(anyLong(), anyInt(), any(), any());
+    }
+}
