@@ -29,7 +29,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,10 +48,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.guardia.app.data.remote.dto.UsuarioDTO
-
-private val Fondo = Color(0xFFF1F0F4)
-private val Morado = Color(0xFF6B3F8F)
-private val Superficie = Color.White
+import com.guardia.app.ui.theme.GuardiaColors
+import com.guardia.app.ui.theme.GuardiaTheme
 
 @Composable
 fun LoginScreen(
@@ -64,7 +61,7 @@ fun LoginScreen(
     GuardiaTheme {
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = Fondo,
+            color = GuardiaColors.Fondo,
         ) {
             val usuario = state.usuario
             if (usuario == null) {
@@ -184,7 +181,7 @@ private fun LoginForm(
                     .height(52.dp),
                 enabled = !state.cargando,
                 shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Morado),
+                colors = ButtonDefaults.buttonColors(containerColor = GuardiaColors.Primario),
             ) {
                 if (state.cargando) {
                     CircularProgressIndicator(
@@ -237,7 +234,7 @@ private fun SesionIniciada(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = Superficie),
+            colors = CardDefaults.cardColors(containerColor = GuardiaColors.Superficie),
         ) {
             Column(modifier = Modifier.padding(18.dp)) {
                 Text(
@@ -255,7 +252,7 @@ private fun SesionIniciada(
                 .fillMaxWidth()
                 .height(52.dp),
             shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Morado),
+            colors = ButtonDefaults.buttonColors(containerColor = GuardiaColors.Primario),
         ) {
             Text("Cerrar sesión")
         }
@@ -301,19 +298,7 @@ private fun ShieldLogo() {
 
 @Composable
 private fun coloresCampo() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = Morado,
-    focusedLabelColor = Morado,
-    cursorColor = Morado,
+    focusedBorderColor = GuardiaColors.Primario,
+    focusedLabelColor = GuardiaColors.Primario,
+    cursorColor = GuardiaColors.Primario,
 )
-
-@Composable
-private fun GuardiaTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = lightColorScheme(
-            primary = Morado,
-            background = Fondo,
-            surface = Superficie,
-        ),
-        content = content,
-    )
-}

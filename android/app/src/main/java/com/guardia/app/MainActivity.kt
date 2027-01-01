@@ -4,21 +4,18 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.lifecycle.viewmodel.compose.viewModel
-import com.guardia.app.data.AuthRepository
-import com.guardia.app.data.remote.AuthApi
+import com.guardia.app.data.Sesion
 import com.guardia.app.ui.login.LoginScreen
 import com.guardia.app.ui.login.LoginViewModel
 import com.guardia.app.ui.login.LoginViewModelFactory
-import kotlinx.serialization.json.Json
-import okhttp3.MediaType.Companion.toMediaType
-import retrofit2.Retrofit
-import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
-
-private val apiJson = Json { ignoreUnknownKeys = true }
+import com.guardia.app.ui.profesor.ProfesorApp
+import com.guardia.app.ui.profesor.ProfesorViewModel
+import com.guardia.app.ui.profesor.ProfesorViewModelFactory
+import com.guardia.app.ui.theme.GuardiaTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -31,25 +28,52 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun GuardiaApp() {
-    val viewModelFactory = remember {
-        val contentType = "application/json".toMediaType()
-        val api = Retrofit.Builder()
-            .baseUrl(BuildConfig.BASE_URL)
-            .addConverterFactory(
-                apiJson.asConverterFactory(contentType)
-            )
-            .build()
-            .create(AuthApi::class.java)
-
-        LoginViewModelFactory(AuthRepository(api))
-    }
-    val loginViewModel: LoginViewModel = viewModel(factory = viewModelFactory)
-    val uiState by loginViewModel.uiState.collectAsStateWithLifecycle()
-
-    LoginScreen(
-        state = uiState,
-        onLogin = loginViewModel::iniciarSesion,
-        onLogout = loginViewModel::cerrarSesion,
-        onErrorDismissed = loginViewModel::limpiarError,
+    val appContainer = remember { AppContainer() }
+    val loginViewModel: LoginViewModel = viewModel(
+        factory = remember(appContainer) {
+            LoginViewModelFactory(appContainer.authRepository)
+        },
     )
+    val uiState by loginViewModel.uiState.collectAsStateWithLifecycle()
+    val sesion = uiState.sesion
+
+    if (sesion?.usuario?.rol == "PROFESOR") {
+        ProfesorArea(
+            sesion = sesion,
+            appContainer = appContainer,
+            onLogout = loginViewModel::cerrarSesion,
+        )
+    } else {
+        LoginScreen(
+            state = uiState,
+            onLogin = loginViewModel::iniciarSesion,
+            onLogout = loginViewModel::cerrarSesion,
+            onErrorDismissed = loginViewModel::limpiarError,
+        )
+    }
+}
+
+@Composable
+private fun ProfesorArea(
+    sesion: Sesion,
+    appContainer: AppContainer,
+    onLogout: () -> Unit,
+) {
+    val repository = remember(sesion.authorization) {
+        appContainer.profesorRepository(sesion)
+    }
+    val profesorViewModel: ProfesorViewModel = viewModel(
+        key = "profesor-${sesion.usuario.id}",
+        factory = remember(repository) {
+            ProfesorViewModelFactory(repository)
+        },
+    )
+
+    GuardiaTheme {
+        ProfesorApp(
+            usuario = sesion.usuario,
+            viewModel = profesorViewModel,
+            onLogout = onLogout,
+        )
+    }
 }

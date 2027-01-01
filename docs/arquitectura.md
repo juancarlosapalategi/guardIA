@@ -237,9 +237,9 @@ Se prueba con **Postman** (o el cliente HTTP de IntelliJ) antes de empezar la pa
 | Arquitectura | MVVM: `Screen` (Compose) → `ViewModel` → `Repository` → `Api` | Patrón recomendado por Google y fácil de explicar |
 | Red | Retrofit + OkHttp + `converter-kotlinx-serialization` | Estándar; kotlinx.serialization es lo nativo de Kotlin |
 | Estado | `StateFlow` en el ViewModel + `collectAsStateWithLifecycle()` | |
-| Navegación | Navigation Compose | |
-| Sesión | DataStore (Preferences): email, contraseña, rol | Sencillo. No se cifra (proyecto académico; se menciona en limitaciones) |
-| Inyección de dependencias | **Manual**: una clase `AppContainer` creada en `Application` | Evita Hilt y su configuración; es lo que enseñan los codelabs oficiales de Compose |
+| Navegación | Estado local de Compose + `NavigationBar` | La zona profesor usa cuatro pestañas; las zonas restantes están pendientes |
+| Sesión | En memoria: usuario y cabecera HTTP Basic | No se persiste la contraseña ni la sesión en el dispositivo |
+| Inyección de dependencias | **Manual**: `AppContainer` creado desde `MainActivity` | Evita Hilt y su configuración |
 | Fechas | `java.time` (minSdk 26) | Coincide con `LocalDate`/`LocalTime` del backend |
 
 Valores del proyecto: `applicationId = com.guardia.app`, `minSdk = 26`, `targetSdk`/`compileSdk` = el último que ofrezca Android Studio.
@@ -247,7 +247,7 @@ Valores del proyecto: `applicationId = com.guardia.app`, `minSdk = 26`, `targetS
 ### 5.2 Estructura de carpetas
 
 ```
-android/                              ← proyecto Android Studio (Gradle); esqueleto inicial creado
+android/                              ← proyecto Android Studio (Gradle)
 ├── settings.gradle.kts
 ├── build.gradle.kts
 ├── gradle/libs.versions.toml         ← versiones de dependencias
@@ -257,38 +257,25 @@ android/                              ← proyecto Android Studio (Gradle); esqu
         ├── AndroidManifest.xml       ← permiso INTERNET + networkSecurityConfig
         ├── res/xml/network_security_config.xml   ← permitir http a 10.0.2.2 en desarrollo
         └── java/com/guardia/app/
-            ├── GuardiaApp.kt                 (Application: crea AppContainer)
-            ├── MainActivity.kt               (setContent { GuardiaTheme { GuardiaNavHost() } })
-            ├── AppContainer.kt               (crea Retrofit, Api, repositorios)
+            ├── MainActivity.kt               (selección de zona según el rol autenticado)
+            ├── AppContainer.kt               (Retrofit, APIs y repositorios)
             ├── data/
-            │   ├── remote/
-            │   │   ├── GuardiaApi.kt         (interfaz Retrofit con los endpoints de 4.4)
-            │   │   ├── AuthInterceptor.kt    (añade la cabecera Basic)
-            │   │   └── dto/                  (data class @Serializable, espejo de los DTO Java)
-            │   ├── SesionRepository.kt       (DataStore)
-            │   ├── AuthRepository.kt
-            │   ├── ProfesorRepository.kt     (zona profesor)
-            │   ├── GuardiasRepository.kt     (jefatura: ausencias, coberturas, guardias)
-            │   └── CentroRepository.kt       (jefatura: profesores, grupos, horarios, disponibilidades)
+            │   ├── AuthRepository.kt          (login HTTP Basic)
+            │   ├── ProfesorRepository.kt      (zona profesor)
+            │   └── remote/
+            │       ├── AuthApi.kt
+            │       ├── ProfesorApi.kt
+            │       └── dto/                   (DTOs serializables de la API)
             └── ui/
-                ├── theme/                    (Color, Type, Theme: generado por Android Studio)
-                ├── navegacion/               (Rutas.kt, GuardiaNavHost.kt, barras inferiores)
-                ├── comun/                    (UiState.kt, PantallaCargando, MensajeError,
-                │                              SelectorFecha, SelectorHora, SelectorDia, Desplegable...)
-                ├── login/                    (LoginScreen.kt, LoginViewModel.kt)
-                ├── profesor/
-                │   ├── inicio/               (guardias de hoy)
-                │   ├── horario/
-                │   ├── guardias/
-                │   └── ausencias/            (lista + formulario nueva ausencia)
-                └── admin/
-                    ├── ausencias/            (lista por estado, aceptar / rechazar, registrar ausencia)
-                    ├── guardias/             (día: coberturas pendientes y guardias; asignar / cambiar / cancelar)
-                    └── centro/
-                        ├── profesores/       (lista + formulario)
-                        ├── grupos/           (lista + formulario)
-                        ├── horarios/         (lista filtrada por profesor + formulario)
-                        └── disponibilidades/ (lista filtrada por profesor + formulario)
+                ├── theme/GuardiaTheme.kt
+                ├── login/
+                │   ├── LoginScreen.kt
+                │   └── LoginViewModel.kt
+                └── profesor/
+                    ├── ProfesorApp.kt         (Inicio, Guardias, Horario y Ausencias)
+                    └── ProfesorViewModel.kt
+
+Las pantallas de jefatura y su repositorio siguen pendientes.
 ```
 
 ### 5.3 Patrón de cada pantalla
@@ -313,7 +300,7 @@ class MisGuardiasViewModel(private val repo: ProfesorRepository) : ViewModel() {
 ```
 
 - La pantalla (`@Composable`) solo pinta el estado y llama a funciones del ViewModel; no llama a Retrofit.
-- Los repositorios convierten errores HTTP en mensajes legibles (400 → el `mensaje` del backend; 401 → "Usuario o contraseña incorrectos"; sin red → "No se puede conectar con el servidor").
+- Los repositorios convierten errores HTTP en mensajes legibles (400 → el `mensaje` del backend; 401 en login → credenciales incorrectas; 401 en zona protegida → sesión caducada; sin red → error de conexión).
 - Cada lista tiene botón o gesto de "refrescar" (sustituye a las notificaciones push mientras no existan).
 - Los formularios de la gestión del centro siguen todos el mismo esquema: pantalla de lista → botón "+" o pulsar un elemento → pantalla de formulario (sirve para crear y para editar) → guardar y volver. Se hace uno bien (grupos, el más simple) y los demás se copian de él.
 

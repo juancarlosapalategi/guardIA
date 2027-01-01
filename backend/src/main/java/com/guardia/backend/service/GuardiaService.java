@@ -54,6 +54,11 @@ public class GuardiaService {
         return guardiaRepository.findByProfesorId(profesorId);
     }
 
+    public List<Guardia> listarAsignadasPorProfesor(Long profesorId) {
+        return guardiaRepository.findByProfesorIdAndEstado(
+                profesorId, "ASIGNADA");
+    }
+
     public List<Guardia> listarPorFecha(LocalDate fecha) {
         return guardiaRepository.findByCoberturaAusenciaFecha(fecha);
     }

@@ -3,8 +3,9 @@ package com.guardia.app.ui.login
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.guardia.app.data.AuthException
+import com.guardia.app.data.ApiException
 import com.guardia.app.data.AuthRepository
+import com.guardia.app.data.Sesion
 import com.guardia.app.data.remote.dto.UsuarioDTO
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -13,8 +14,11 @@ import kotlinx.coroutines.launch
 data class LoginUiState(
     val cargando: Boolean = false,
     val error: String? = null,
-    val usuario: UsuarioDTO? = null,
-)
+    val sesion: Sesion? = null,
+) {
+    val usuario: UsuarioDTO?
+        get() = sesion?.usuario
+}
 
 class LoginViewModel(
     private val authRepository: AuthRepository,
@@ -33,10 +37,12 @@ class LoginViewModel(
         _uiState.value = LoginUiState(cargando = true)
         viewModelScope.launch {
             try {
-                val usuario = authRepository.iniciarSesion(email.trim(), password)
-                _uiState.value = LoginUiState(usuario = usuario)
-            } catch (error: AuthException) {
-                _uiState.value = LoginUiState(error = error.message)
+                val sesion = authRepository.iniciarSesion(email.trim(), password)
+                _uiState.value = LoginUiState(sesion = sesion)
+            } catch (error: ApiException) {
+                _uiState.value = LoginUiState(
+                    error = error.message ?: "No se pudo iniciar sesión.",
+                )
             }
         }
     }
