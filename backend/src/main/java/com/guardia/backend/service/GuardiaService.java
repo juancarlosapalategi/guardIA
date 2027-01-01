@@ -406,9 +406,13 @@ public class GuardiaService {
      * Al aceptar una ausencia: cancela las guardias ASIGNADA del profesor
      * ausente que coinciden con sus horas. Sus coberturas vuelven a
      * PENDIENTE, como al cancelar una guardia a mano.
+     *
+     * @return las coberturas que quedan libres (son de otras ausencias)
      */
     @Transactional
-    public void cancelarPorAusencia(Ausencia ausencia) {
+    public List<Cobertura> cancelarPorAusencia(Ausencia ausencia) {
+
+        List<Cobertura> liberadas = new ArrayList<>();
 
         List<Guardia> guardias =
                 guardiaRepository
@@ -431,6 +435,35 @@ public class GuardiaService {
                     cobertura.getHoraFin())) {
 
                 marcarCancelada(guardia);
+
+                liberadas.add(cobertura);
+            }
+        }
+
+        return liberadas;
+    }
+
+    /**
+     * B6.b: asigna cada cobertura al primer candidato (el que menos guardias
+     * tiene). Se recorren por hora de inicio y los candidatos se calculan de
+     * nuevo en cada una: así cuentan las guardias recién asignadas y no le
+     * caen todas al mismo profesor. Una cobertura sin candidatos se queda
+     * PENDIENTE, sin error: queda para jefatura.
+     */
+    @Transactional
+    public void asignarAutomaticamente(List<Cobertura> coberturas) {
+
+        List<Cobertura> ordenadas = new ArrayList<>(coberturas);
+
+        ordenadas.sort(Comparator.comparing(Cobertura::getHoraInicio));
+
+        for (Cobertura cobertura : ordenadas) {
+
+            List<Profesor> candidatos = candidatos(cobertura, null);
+
+            if (!candidatos.isEmpty()) {
+                // Pasa por las mismas comprobaciones que una asignación a mano
+                asignar(cobertura.getId(), candidatos.get(0).getId());
             }
         }
     }

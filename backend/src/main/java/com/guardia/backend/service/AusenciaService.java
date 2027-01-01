@@ -1,6 +1,7 @@
 package com.guardia.backend.service;
 
 import com.guardia.backend.entity.Ausencia;
+import com.guardia.backend.entity.Cobertura;
 import com.guardia.backend.entity.Profesor;
 import com.guardia.backend.exception.NoEncontradoException;
 import com.guardia.backend.repository.AusenciaRepository;
@@ -9,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -158,8 +160,13 @@ public class AusenciaService {
         return ausenciaRepository.save(ausencia);
     }
 
+    /**
+     * @param asignar true = asignar cada cobertura que queda sin cubrir (las
+     *                nuevas y las que tenía el ausente como guardia) a su
+     *                primer candidato, en la misma transacción (B6.b)
+     */
     @Transactional
-    public void aceptar(Long id) {
+    public void aceptar(Long id, boolean asignar) {
 
         Ausencia ausencia = buscarBloqueada(id);
 
@@ -172,10 +179,15 @@ public class AusenciaService {
 
         ausenciaRepository.save(ausencia);
 
-        coberturaService.generarCoberturas(ausencia);
+        List<Cobertura> sinCubrir = new ArrayList<>(
+                coberturaService.generarCoberturas(ausencia));
 
         // Un profesor ausente no puede hacer las guardias que tenía a esas horas
-        guardiaService.cancelarPorAusencia(ausencia);
+        sinCubrir.addAll(guardiaService.cancelarPorAusencia(ausencia));
+
+        if (asignar) {
+            guardiaService.asignarAutomaticamente(sinCubrir);
+        }
     }
 
     @Transactional

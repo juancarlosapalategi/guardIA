@@ -103,8 +103,10 @@ class CoberturaServiceTest {
     void noGeneraNadaSiLaAusenciaYaTieneCoberturas() {
         when(coberturaRepository.existsByAusenciaId(10L)).thenReturn(true);
 
-        coberturaService.generarCoberturas(ausencia("ACEPTADA", "08:00", "15:00"));
+        List<Cobertura> creadas =
+                coberturaService.generarCoberturas(ausencia("ACEPTADA", "08:00", "15:00"));
 
+        assertEquals(List.of(), creadas);
         verify(horarioService, never()).listarPorProfesorYDia(anyLong(), anyInt());
         verify(coberturaRepository, never()).save(any());
     }
@@ -116,9 +118,13 @@ class CoberturaServiceTest {
                 horario("1A", "Lengua", "08:00", "09:00"),
                 horario("2B", "Inglés", "10:00", "11:00")));
 
-        coberturaService.generarCoberturas(ausencia("ACEPTADA", "08:00", "15:00"));
+        List<Cobertura> creadas =
+                coberturaService.generarCoberturas(ausencia("ACEPTADA", "08:00", "15:00"));
 
         List<Cobertura> coberturas = coberturasGuardadas(2);
+
+        // Devuelve las que ha guardado (B6.b las asigna después)
+        assertEquals(coberturas, creadas);
 
         assertEquals("1A", coberturas.get(0).getGrupo().getNombre());
         assertEquals("Lengua", coberturas.get(0).getMateria());

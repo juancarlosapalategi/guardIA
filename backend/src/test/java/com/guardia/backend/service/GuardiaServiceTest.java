@@ -14,6 +14,8 @@ import com.guardia.backend.repository.GuardiaRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -34,8 +36,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -420,5 +424,119 @@ class GuardiaServiceTest {
         guardiaService.estadisticas(dia, dia);
 
         verify(guardiaRepository).contarAsignadasPorProfesor(dia, dia);
+    }
+
+    // B6.b: asignación automática al aceptar con ?asignar=true
+
+    @Test
+    void cancelarPorAusenciaDevuelveLasCoberturasQueQuedanLibres() {
+        Guardia coincide = guardia(50L, "ASIGNADA", "09:30", "10:30");
+        Guardia despues = guardia(51L, "ASIGNADA", "12:00", "13:00");
+        Guardia yaCancelada = guardia(52L, "CANCELADA", "09:00", "10:00");
+        when(guardiaRepository.findByProfesorIdAndCoberturaAusenciaFecha(1L, LUNES))
+                .thenReturn(List.of(coincide, despues, yaCancelada));
+
+        List<Cobertura> liberadas =
+                guardiaService.cancelarPorAusencia(cobertura.getAusencia());
+
+        assertEquals(List.of(coincide.getCobertura()), liberadas);
+        assertEquals("PENDIENTE", coincide.getCobertura().getEstado());
+        assertEquals("ASIGNADA", despues.getEstado());
+    }
+
+    // Cobertura PENDIENTE de la misma ausencia aceptada, que asignar puede leer
+    private Cobertura pendiente(Long id, String inicio, String fin) {
+        Cobertura pendiente = new Cobertura();
+        pendiente.setId(id);
+        pendiente.setAusencia(cobertura.getAusencia());
+        pendiente.setHoraInicio(LocalTime.parse(inicio));
+        pendiente.setHoraFin(LocalTime.parse(fin));
+        pendiente.setEstado("PENDIENTE");
+        lenient().when(coberturaRepository.findBloqueadaById(id))
+                .thenReturn(Optional.of(pendiente));
+        return pendiente;
+    }
+
+    private void activos(Profesor... profesores) {
+        when(profesorService.listarActivos()).thenReturn(List.of(profesores));
+        for (Profesor profesor : profesores) {
+            lenient().when(profesorService.buscarPorId(profesor.getId()))
+                    .thenReturn(profesor);
+        }
+    }
+
+    private List<Guardia> guardiasGuardadas(int veces) {
+        ArgumentCaptor<Guardia> captor = ArgumentCaptor.forClass(Guardia.class);
+        verify(guardiaRepository, times(veces)).save(captor.capture());
+        return captor.getAllValues();
+    }
+
+    @Test
+    void asignaLaCoberturaAlCandidatoConMenosGuardias() {
+        Cobertura nueva = pendiente(8L, "09:00", "10:00");
+        Profesor tres = profesor(2L, true);
+        Profesor cero = profesor(3L, true);
+        // El ausente también está activo: no sale de candidato
+        activos(ausente, tres, cero);
+        when(guardiaRepository.contarAsignadasPorProfesor(any(), any()))
+                .thenReturn(List.of(new ConteoGuardias(tres, 3)));
+
+        guardiaService.asignarAutomaticamente(List.of(nueva));
+
+        Guardia guardia = guardiasGuardadas(1).get(0);
+        assertEquals(cero, guardia.getProfesor());
+        assertEquals(nueva, guardia.getCobertura());
+        assertEquals("ASIGNADA", guardia.getEstado());
+        assertEquals("CUBIERTA", nueva.getEstado());
+    }
+
+    @Test
+    void laCuentaDeGuardiasSeRehaceEnCadaCobertura() {
+        Cobertura primera = pendiente(8L, "09:00", "10:00");
+        Cobertura segunda = pendiente(9L, "11:00", "12:00");
+        Profesor a = profesor(2L, true);
+        Profesor b = profesor(3L, true);
+        activos(a, b);
+        // Tras la primera asignación, A ya tiene más que B
+        when(guardiaRepository.contarAsignadasPorProfesor(any(), any()))
+                .thenReturn(List.of(new ConteoGuardias(a, 0), new ConteoGuardias(b, 1)))
+                .thenReturn(List.of(new ConteoGuardias(a, 2), new ConteoGuardias(b, 1)));
+
+        guardiaService.asignarAutomaticamente(List.of(primera, segunda));
+
+        List<Guardia> guardias = guardiasGuardadas(2);
+        assertEquals(a, guardias.get(0).getProfesor());
+        assertEquals(b, guardias.get(1).getProfesor());
+        verify(guardiaRepository, times(2)).contarAsignadasPorProfesor(any(), any());
+    }
+
+    @Test
+    void recorreLasCoberturasPorHoraDeInicio() {
+        Cobertura tarde = pendiente(8L, "11:00", "12:00");
+        Cobertura temprano = pendiente(9L, "09:00", "10:00");
+        activos(candidato);
+
+        guardiaService.asignarAutomaticamente(List.of(tarde, temprano));
+
+        InOrder orden = inOrder(coberturaRepository);
+        orden.verify(coberturaRepository).findBloqueadaById(9L);
+        orden.verify(coberturaRepository).findBloqueadaById(8L);
+    }
+
+    @Test
+    void unaCoberturaSinCandidatosSeQuedaPendienteYSigueConLasDemas() {
+        Cobertura sinNadie = pendiente(8L, "09:00", "10:00");
+        Cobertura conCandidato = pendiente(9L, "11:00", "12:00");
+        activos(ausente, candidato);
+        // De 9 a 10 el candidato no está disponible (lunes = día 1)
+        when(disponibilidadService.estaDisponible(
+                2L, 1, LocalTime.of(9, 0), LocalTime.of(10, 0))).thenReturn(false);
+
+        guardiaService.asignarAutomaticamente(List.of(sinNadie, conCandidato));
+
+        assertEquals("PENDIENTE", sinNadie.getEstado());
+        assertEquals("CUBIERTA", conCandidato.getEstado());
+        assertEquals(conCandidato, guardiasGuardadas(1).get(0).getCobertura());
+        verify(coberturaRepository, never()).findBloqueadaById(8L);
     }
 }
