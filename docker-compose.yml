@@ -9,7 +9,7 @@
 
 services:
   db:
-    image: mariadb:11
+    image: mariadb:11.8   # versión fija: se ha probado con esta
     environment:
       MARIADB_ROOT_PASSWORD: guardia_root_dev
       TZ: Europe/Madrid

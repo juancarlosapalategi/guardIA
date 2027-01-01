@@ -21,4 +21,8 @@ public record DisponibilidadFormDTO(
         @NotBlank(message = "Escribe el tipo")
         @Size(max = 50, message = "El tipo no puede superar los 50 caracteres")
         String tipo) {
+
+    public DisponibilidadFormDTO {
+        tipo = Textos.limpiar(tipo);
+    }
 }

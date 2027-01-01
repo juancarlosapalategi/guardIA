@@ -2,6 +2,8 @@ package com.guardia.backend.config;
 
 import com.guardia.backend.entity.Usuario;
 import com.guardia.backend.repository.UsuarioRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -9,6 +11,9 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class DatosIniciales implements CommandLineRunner {
+
+    private static final Logger log =
+            LoggerFactory.getLogger(DatosIniciales.class);
 
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
@@ -48,7 +53,7 @@ public class DatosIniciales implements CommandLineRunner {
 
             usuarioRepository.save(usuario);
 
-            System.out.println("Administrador inicial creado");
+            log.info("Administrador inicial creado");
         }
     }
 }

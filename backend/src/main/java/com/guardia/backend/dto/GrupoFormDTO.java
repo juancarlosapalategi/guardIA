@@ -11,4 +11,9 @@ public record GrupoFormDTO(
         @NotBlank(message = "Escribe la etapa")
         @Size(max = 50, message = "La etapa no puede superar los 50 caracteres")
         String etapa) {
+
+    public GrupoFormDTO {
+        nombre = Textos.limpiar(nombre);
+        etapa = Textos.limpiar(etapa);
+    }
 }

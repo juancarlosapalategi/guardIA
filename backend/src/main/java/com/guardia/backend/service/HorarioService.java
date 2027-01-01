@@ -6,6 +6,7 @@ import com.guardia.backend.repository.HorarioRepository;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 @Service
@@ -80,8 +81,8 @@ public class HorarioService {
         horario.setProfesor(profesorService.buscarPorId(profesorId));
         horario.setGrupo(grupoService.buscarPorId(grupoId));
         horario.setDiaSemana(diaSemana);
-        horario.setHoraInicio(horaInicio);
-        horario.setHoraFin(horaFin);
+        horario.setHoraInicio(sinSegundos(horaInicio));
+        horario.setHoraFin(sinSegundos(horaFin));
         horario.setMateria(materia.strip());
 
         return horario;
@@ -169,6 +170,13 @@ public class HorarioService {
         }
 
         return false;
+    }
+
+    // La BD guarda las horas con minutos (y redondea los segundos): se quitan
+    // antes de validar para que lo que se valida y se devuelve sea lo que se guarda.
+    // Estático para poder usarlo también donde HorarioService es un mock en los tests.
+    public static LocalTime sinSegundos(LocalTime hora) {
+        return hora == null ? null : hora.truncatedTo(ChronoUnit.MINUTES);
     }
 
     public boolean coincidenHoras(LocalTime inicio1, LocalTime fin1,

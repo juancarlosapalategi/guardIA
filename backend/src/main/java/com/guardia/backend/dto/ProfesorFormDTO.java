@@ -20,4 +20,11 @@ public record ProfesorFormDTO(
         String email,
         @Size(max = 72, message = "La contraseña no puede superar los 72 caracteres")
         String password) {
+
+    // La contraseña se deja tal cual: los espacios pueden ser parte de ella
+    public ProfesorFormDTO {
+        nombre = Textos.limpiar(nombre);
+        apellidos = Textos.limpiar(apellidos);
+        email = Textos.limpiar(email);
+    }
 }

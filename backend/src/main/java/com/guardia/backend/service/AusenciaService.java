@@ -17,6 +17,9 @@ public class AusenciaService {
     private static final List<String> ESTADOS =
             List.of("PENDIENTE", "ACEPTADA", "RECHAZADA");
 
+    // Hasta cuántos días atrás se puede registrar una ausencia
+    private static final int DIAS_ATRAS = 30;
+
     private final AusenciaRepository ausenciaRepository;
     private final CoberturaService coberturaService;
     private final GuardiaService guardiaService;
@@ -71,11 +74,15 @@ public class AusenciaService {
     /**
      * Registra una ausencia PENDIENTE. La usan el profesor (para sí mismo)
      * y jefatura (para cualquier profesor).
+     *
+     * @param hoy fecha de hoy en Madrid (la pasa el controlador): la ausencia
+     *            puede ser de hasta 30 días atrás (una baja que se registra
+     *            después) y de hasta un año en adelante
      */
     @Transactional
     public Ausencia registrar(Long profesorId, LocalDate fecha,
                               LocalTime horaInicio, LocalTime horaFin,
-                              String observaciones) {
+                              String observaciones, LocalDate hoy) {
 
         if (profesorId == null) {
             throw new IllegalArgumentException(
@@ -94,13 +101,20 @@ public class AusenciaService {
 
         ausencia.setProfesor(profesor);
         ausencia.setFecha(fecha);
-        ausencia.setHoraInicio(horaInicio);
-        ausencia.setHoraFin(horaFin);
+        ausencia.setHoraInicio(HorarioService.sinSegundos(horaInicio));
+        ausencia.setHoraFin(HorarioService.sinSegundos(horaFin));
         ausencia.setObservaciones(observaciones);
 
         if (ausencia.getFecha() == null) {
             throw new IllegalArgumentException(
                     "Selecciona una fecha");
+        }
+
+        if (ausencia.getFecha().isBefore(hoy.minusDays(DIAS_ATRAS))
+                || ausencia.getFecha().isAfter(hoy.plusYears(1))) {
+
+            throw new IllegalArgumentException(
+                    "La fecha debe estar entre hace 30 días y dentro de un año");
         }
 
         if (ausencia.getFecha().getDayOfWeek().getValue() > 5) {
@@ -147,12 +161,7 @@ public class AusenciaService {
     @Transactional
     public void aceptar(Long id) {
 
-        Ausencia ausencia = buscarPorId(id);
-
-        if (ausencia == null) {
-            throw new NoEncontradoException(
-                    "Ausencia no encontrada");
-        }
+        Ausencia ausencia = buscarBloqueada(id);
 
         if (!ausencia.getEstado().equals("PENDIENTE")) {
             throw new IllegalArgumentException(
@@ -172,12 +181,7 @@ public class AusenciaService {
     @Transactional
     public void rechazar(Long id) {
 
-        Ausencia ausencia = buscarPorId(id);
-
-        if (ausencia == null) {
-            throw new NoEncontradoException(
-                    "Ausencia no encontrada");
-        }
+        Ausencia ausencia = buscarBloqueada(id);
 
         if (!ausencia.getEstado().equals("PENDIENTE")) {
             throw new IllegalArgumentException(
@@ -187,5 +191,18 @@ public class AusenciaService {
         ausencia.setEstado("RECHAZADA");
 
         ausenciaRepository.save(ausencia);
+    }
+
+    /**
+     * Para aceptar o rechazar: lee la ausencia bloqueada hasta el final de la
+     * transacción. Si llegan dos revisiones a la vez, la segunda espera y la
+     * lee ya revisada («La ausencia ya ha sido revisada»). Tiene que ser la
+     * primera lectura de la ausencia en la transacción: si no, Hibernate
+     * devolvería la copia que ya tuviera leída.
+     */
+    private Ausencia buscarBloqueada(Long id) {
+        return ausenciaRepository.findBloqueadaById(id)
+                .orElseThrow(() -> new NoEncontradoException(
+                        "Ausencia no encontrada"));
     }
 }

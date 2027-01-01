@@ -76,7 +76,7 @@ La fase más importante: deja montado todo lo que las demás fases reutilizan. O
   - `NoEncontradoException` → 404.
   - `MethodArgumentNotValidException` (falla `@Valid`) → 400 con el primer mensaje de validación.
   - `HttpMessageNotReadableException` (JSON mal formado, fecha con formato incorrecto) → 400 "Datos con formato incorrecto".
-  - 401 y 403 los gestiona Spring Security; no hace falta tocarlos.
+  - 401 y 403 los gestiona Spring Security; no hace falta tocarlos (en B5.7 se les da también el formato `{"mensaje"}`).
 
 **7. Primer endpoint.** `UsuarioDTO` (record) y `AuthController` con `GET /api/auth/yo`. Devuelve los datos del usuario autenticado y su `profesorId` (`null` para el admin, que no tiene fila en `profesores`). Es lo que usa la app para hacer el login y saber qué zona abrir.
 
@@ -130,6 +130,8 @@ Cuatro controladores con el mismo esquema: `ProfesorController`, `GrupoControlle
   - `AusenciaService.registrar`: fin de semana, horas al revés, solape con otra ausencia.
 - **Un test de controlador con `@WebMvcTest`** que compruebe la seguridad: 401 sin credenciales, 403 con rol equivocado, 200 con el correcto. En Spring Boot 4 los mocks se declaran con `@MockitoBean` (no `@MockBean`).
 - Revisar pendientes de [arquitectura.md §8](arquitectura.md#8-pendientes-y-observaciones-del-código-actual): decidir si se permiten ausencias en fechas pasadas; cambiar `System.out.println` de `DatosIniciales` por un logger.
+- Errores que llegan a la app (B5.7): todos con `{"mensaje": "..."}`, también los que no pasan por `ApiErrores` (401 y 403, con un *entry point* y un `accessDeniedHandler` en `SecurityConfig`) y los de Spring MVC (404 de ruta, 405, 415) y el 500. Las peticiones simultáneas que chocan en la BD dan 409, y asignar bloquea la cobertura (`SELECT ... FOR UPDATE`) para que la segunda asignación reciba el 400 de la regla. Igual aceptar y rechazar bloquean la ausencia, y cambiar y cancelar la guardia (B5.9): así no dependen de `innodb_snapshot_isolation`, que solo viene activado en MariaDB 11.6 o posterior (el `docker-compose.yml` fija la 11.8). Tabla en [arquitectura.md §4.4](arquitectura.md#44-contrato-de-la-api-v1).
+- Datos de entrada (B5.5 y B5.7): ausencias desde hace 30 días hasta dentro de un año; horas sin segundos; espacios de los extremos (también los duros) quitados en el constructor de los DTO antes de validar; ids y `diaSemana` solo como enteros JSON.
 - Colección Postman completa, ordenada por carpetas (Auth, Profesor, Jefatura día a día, Centro) y con el flujo de B3 ejecutable de principio a fin.
 
 ### B6. Opcionales (elegir según tiempo, en este orden)
