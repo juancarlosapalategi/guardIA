@@ -9,6 +9,7 @@ import com.guardia.backend.entity.Usuario;
 import com.guardia.backend.exception.NoEncontradoException;
 import com.guardia.backend.repository.AusenciaRepository;
 import com.guardia.backend.repository.CoberturaRepository;
+import com.guardia.backend.repository.ConteoGuardias;
 import com.guardia.backend.repository.GuardiaRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,8 +20,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Random;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -278,5 +282,68 @@ class GuardiaServiceTest {
 
         assertThrows(NoEncontradoException.class, () -> guardiaService.modificar(99L, 2L));
         assertThrows(NoEncontradoException.class, () -> guardiaService.cancelar(99L));
+    }
+
+    // B6.a: los candidatos salen de menos a más guardias, con los empates al azar
+
+    private List<Long> idsDeCandidatos() {
+        cobertura.setEstado("PENDIENTE");
+        when(coberturaRepository.findById(7L)).thenReturn(Optional.of(cobertura));
+
+        return guardiaService.buscarCandidatos(7L).stream()
+                .map(Profesor::getId).toList();
+    }
+
+    @Test
+    void losCandidatosSalenDeMenosAMasGuardias() {
+        Profesor tres = profesor(2L, true);
+        Profesor cero = profesor(3L, true);
+        Profesor una = profesor(4L, true);
+
+        when(profesorService.listarActivos()).thenReturn(List.of(tres, cero, una));
+        when(guardiaRepository.contarAsignadasPorProfesor(any(), any()))
+                .thenReturn(List.of(
+                        new ConteoGuardias(tres, 3),
+                        new ConteoGuardias(cero, 0),
+                        new ConteoGuardias(una, 1)));
+
+        assertEquals(List.of(3L, 4L, 2L), idsDeCandidatos());
+    }
+
+    @Test
+    void losEmpatesSalenAlAzarPeroSiempreDetrasDelQueTieneMenos() {
+        Profesor a = profesor(2L, true);
+        Profesor b = profesor(3L, true);
+        Profesor c = profesor(4L, true);
+
+        when(profesorService.listarActivos()).thenReturn(List.of(a, b, c));
+        when(guardiaRepository.contarAsignadasPorProfesor(any(), any()))
+                .thenReturn(List.of(
+                        new ConteoGuardias(a, 1),
+                        new ConteoGuardias(b, 1),
+                        new ConteoGuardias(c, 0)));
+
+        Set<List<Long>> ordenes = new HashSet<>();
+
+        for (long semilla = 0; semilla < 50; semilla++) {
+            guardiaService.setAzar(new Random(semilla));
+            ordenes.add(idsDeCandidatos());
+        }
+
+        // El de 0 guardias siempre el primero; los dos empatados, en los dos órdenes
+        assertEquals(Set.of(List.of(4L, 2L, 3L), List.of(4L, 3L, 2L)), ordenes);
+    }
+
+    @Test
+    void unProfesorSinGuardiasCuentaComoCero() {
+        Profesor sin = profesor(2L, true);
+        Profesor con = profesor(3L, true);
+
+        when(profesorService.listarActivos()).thenReturn(List.of(con, sin));
+        // El sin guardias ni aparece en la consulta
+        when(guardiaRepository.contarAsignadasPorProfesor(any(), any()))
+                .thenReturn(List.of(new ConteoGuardias(con, 2)));
+
+        assertEquals(List.of(2L, 3L), idsDeCandidatos());
     }
 }
