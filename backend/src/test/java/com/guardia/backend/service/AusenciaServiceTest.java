@@ -1,6 +1,7 @@
 package com.guardia.backend.service;
 
 import com.guardia.backend.entity.Ausencia;
+import com.guardia.backend.entity.Cobertura;
 import com.guardia.backend.entity.Profesor;
 import com.guardia.backend.entity.Usuario;
 import com.guardia.backend.exception.NoEncontradoException;
@@ -239,25 +240,44 @@ class AusenciaServiceTest {
     void aceptarUnaPendienteGeneraLasCoberturasYCancelaSusGuardias() {
         Ausencia ausencia = bloqueada("PENDIENTE");
 
-        ausenciaService.aceptar(20L);
+        ausenciaService.aceptar(20L, false);
 
         assertEquals("ACEPTADA", ausencia.getEstado());
         verify(coberturaService).generarCoberturas(ausencia);
         verify(guardiaService).cancelarPorAusencia(ausencia);
         verify(ausenciaRepository, never()).findById(any());
+        // Sin ?asignar=true las coberturas se quedan pendientes, como antes de B6.b
+        verify(guardiaService, never()).asignarAutomaticamente(any());
+    }
+
+    @Test
+    void aceptarConAsignarReparteLasNuevasYLasQueDejaLibresElAusente() {
+        Ausencia ausencia = bloqueada("PENDIENTE");
+        Cobertura nueva = new Cobertura();
+        Cobertura liberada = new Cobertura();
+        when(coberturaService.generarCoberturas(ausencia)).thenReturn(List.of(nueva));
+        when(guardiaService.cancelarPorAusencia(ausencia)).thenReturn(List.of(liberada));
+
+        ausenciaService.aceptar(20L, true);
+
+        assertEquals("ACEPTADA", ausencia.getEstado());
+        verify(guardiaService).asignarAutomaticamente(List.of(nueva, liberada));
     }
 
     @Test
     void aceptarUnaQueOtraPeticionYaHaRevisadoDa400SinGenerarCoberturas() {
         for (String estado : new String[]{"ACEPTADA", "RECHAZADA"}) {
-            bloqueada(estado);
+            for (boolean asignar : new boolean[]{false, true}) {
+                bloqueada(estado);
 
-            IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
-                    () -> ausenciaService.aceptar(20L));
+                IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                        () -> ausenciaService.aceptar(20L, asignar));
 
-            assertEquals("La ausencia ya ha sido revisada", e.getMessage());
+                assertEquals("La ausencia ya ha sido revisada", e.getMessage());
+            }
         }
         verify(coberturaService, never()).generarCoberturas(any());
+        verify(guardiaService, never()).asignarAutomaticamente(any());
         verify(ausenciaRepository, never()).save(any());
     }
 
@@ -276,7 +296,7 @@ class AusenciaServiceTest {
     void aceptarORechazarUnaInexistenteEsNoEncontrada() {
         when(ausenciaRepository.findBloqueadaById(99L)).thenReturn(Optional.empty());
 
-        assertThrows(NoEncontradoException.class, () -> ausenciaService.aceptar(99L));
+        assertThrows(NoEncontradoException.class, () -> ausenciaService.aceptar(99L, false));
         assertThrows(NoEncontradoException.class, () -> ausenciaService.rechazar(99L));
     }
 }

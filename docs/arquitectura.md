@@ -19,8 +19,8 @@ Aplicación **Android** para gestionar las guardias del profesorado de un centro
 1. Un profesor comunica una ausencia (fecha + tramo horario), o jefatura la registra por él.
 2. Jefatura la acepta o la rechaza.
 3. Al aceptarla, el sistema cruza la ausencia con el horario del profesor y crea una **cobertura** por cada clase afectada. Si el profesor tenía guardias a esas horas, se cancelan y sus coberturas vuelven a quedar pendientes.
-4. Para cada cobertura, el sistema calcula los **candidatos**: profesores activos que en ese tramo tienen una disponibilidad (hora no lectiva), no tienen clase, no están ausentes y no tienen ya otra guardia.
-5. Jefatura asigna la guardia a un candidato. Puede cambiarla o cancelarla (la cobertura vuelve a quedar pendiente).
+4. Para cada cobertura, el sistema calcula los **candidatos**: profesores activos que en ese tramo tienen una disponibilidad (hora no lectiva), no tienen clase, no están ausentes y no tienen ya otra guardia. La lista sale de menos a más guardias asignadas, con los empates al azar.
+5. Jefatura asigna la guardia a un candidato. Puede cambiarla o cancelarla (la cobertura vuelve a quedar pendiente). Si al aceptar la ausencia lo pide, el sistema asigna solo cada cobertura que queda sin cubrir al primer candidato; las que no tienen candidatos quedan pendientes.
 6. El profesor consulta su horario, sus guardias y sus ausencias.
 7. Jefatura mantiene los datos del centro: profesores, grupos, horarios y disponibilidades.
 
@@ -36,14 +36,14 @@ Esta tabla sirve también para el apartado "Limitaciones y prospectiva" de la me
 | Asignación por jefatura, cambio y cancelación | **Sí**, manual |
 | App Android en Kotlin + Compose con API REST | **Sí**: es todo el producto |
 | Carga de los datos del centro (profesores, grupos, horarios) | **Sí**, desde la app (perfil jefatura) |
-| Asignación automática al mejor candidato | Opcional (B6.b) |
-| Desempate por número de guardias hechas / sorteo | Opcional (B6.a), solo como orden de la lista |
+| Asignación automática al mejor candidato | **Sí** (B6.b), solo si jefatura lo pide al aceptar (`?asignar=true`): cada cobertura sin cubrir, al primero de la lista de candidatos |
+| Desempate por número de guardias hechas / sorteo | **Sí** (B6.a), solo como orden de la lista: de menos a más guardias `ASIGNADA`, los empates al azar |
 | Prioridades configurables por tipo de hora no lectiva | Fuera. `disponibilidades.tipo` se guarda pero no ordena |
 | Preferencia por tutor del grupo y por etapa | Fuera. La BD no guarda tutor ni etapa del profesor |
 | Notificaciones push (FCM) y correo | Opcional (B6.e). Primero, refresco manual |
 | Excursiones de varios grupos y varios días | Fuera. Una ausencia = un día y un tramo |
 | Reasignación automática si el sustituto falta | Fuera (jefatura cancela y reasigna a mano) |
-| Estadísticas | Opcional (B6.c): recuento de guardias por profesor |
+| Estadísticas | **Sí** (B6.c): recuento de guardias por profesor y rango de fechas |
 | Perfil combinado jefatura+docente, perfil portería | Fuera. Solo `ADMIN` y `PROFESOR` |
 
 ---
@@ -213,14 +213,15 @@ Convención: `GET` lista o consulta, `POST` crea o ejecuta una acción, `PUT` mo
 |---|---|---|---|
 | GET | `/api/admin/ausencias` | `?estado=` (opcional): `PENDIENTE`, `ACEPTADA` o `RECHAZADA`; otro valor → 400 | `[AusenciaDTO]` (la más reciente primero; en el mismo día, por hora) |
 | POST | `/api/admin/ausencias` | `{profesorId, fecha, horaInicio, horaFin, observaciones}` (mismo margen de fechas que la del profesor) | `201 AusenciaDTO` (`profesorId` inexistente → 404; profesor desactivado o fecha fuera del margen → 400) |
-| POST | `/api/admin/ausencias/{id}/aceptar` | | `204` (genera las coberturas y cancela las guardias `ASIGNADA` del profesor que coinciden con la ausencia: sus coberturas vuelven a `PENDIENTE`; ausencia inexistente → 404; si no está `PENDIENTE` → 400). Si llegan a la vez dos revisiones de la misma ausencia (aceptar o rechazar), una da 204 y la otra 400 «La ausencia ya ha sido revisada»: nunca se generan coberturas repetidas |
+| POST | `/api/admin/ausencias/{id}/aceptar` | `?asignar=true` (opcional; por defecto `false`; un valor que no sea `true` o `false` → 400 «Datos con formato incorrecto») | `204` (genera las coberturas y cancela las guardias `ASIGNADA` del profesor que coinciden con la ausencia: sus coberturas vuelven a `PENDIENTE`; ausencia inexistente → 404; si no está `PENDIENTE` → 400). Con `asignar=true`, además, en la misma operación, asigna cada cobertura que queda sin cubrir (las nuevas y las de las guardias que se acaban de cancelar) al primero de sus candidatos, por hora de inicio y recalculando los candidatos en cada una; las que no tienen candidatos quedan `PENDIENTE`, sin error. La respuesta sigue siendo `204`: lo asignado se ve pidiendo las guardias del día. Si llegan a la vez dos revisiones de la misma ausencia (aceptar o rechazar), una da 204 y la otra 400 «La ausencia ya ha sido revisada»: nunca se generan coberturas repetidas |
 | POST | `/api/admin/ausencias/{id}/rechazar` | | `204` (ausencia inexistente → 404; si no está `PENDIENTE` → 400). Con dos revisiones a la vez, como en `aceptar` |
 | GET | `/api/admin/guardias` | `?fecha=2026-12-14` (por defecto hoy) | `{coberturasPendientes:[CoberturaDTO], guardias:[GuardiaDTO]}` (`guardias` solo `ASIGNADA`: al cancelar una, su cobertura vuelve a `coberturasPendientes`; las dos listas por hora de inicio) |
-| GET | `/api/admin/coberturas/{id}/candidatos` | | `[ProfesorDTO]` (cobertura inexistente → 404; si no está `PENDIENTE` → 400) |
+| GET | `/api/admin/coberturas/{id}/candidatos` | | `[ProfesorDTO]` (de menos a más guardias `ASIGNADA`; a igual número, al azar: el orden entre empatados puede cambiar de una petición a otra; cobertura inexistente → 404; si no está `PENDIENTE` → 400) |
 | POST | `/api/admin/guardias` | `{coberturaId, profesorId}` | `201 GuardiaDTO` (cobertura o profesor inexistente → 404; 400 si la cobertura no está `PENDIENTE`, su ausencia no está `ACEPTADA` o el profesor no está disponible). Si llegan dos asignaciones de la misma cobertura a la vez, una da 201 y la otra 400 «La cobertura no está pendiente» |
-| GET | `/api/admin/guardias/{id}/candidatos` | | `[ProfesorDTO]` (para cambiar el profesor; no incluye al que ya la tiene; guardia inexistente → 404; si no está `ASIGNADA` → 400) |
+| GET | `/api/admin/guardias/{id}/candidatos` | | `[ProfesorDTO]` (para cambiar el profesor; no incluye al que ya la tiene; mismo orden que los de una cobertura; guardia inexistente → 404; si no está `ASIGNADA` → 400) |
 | PUT | `/api/admin/guardias/{id}` | `{profesorId}` | `GuardiaDTO` (guardia o profesor inexistente → 404; 400 si la guardia no está `ASIGNADA`, el profesor ya la tiene o no está disponible). Si llegan a la vez un cambio y una cancelación de la misma guardia, se hacen una detrás de otra: si la cancelación va primero, el cambio da 400 «La guardia no está asignada» |
 | POST | `/api/admin/guardias/{id}/cancelar` | | `204` (la cobertura vuelve a `PENDIENTE`; guardia inexistente → 404; ya cancelada → 400). Cancelar justo después de un cambio sigue siendo válido (204); con dos cancelaciones a la vez, una da 204 y la otra 400 «La guardia ya está cancelada» |
+| GET | `/api/admin/estadisticas/guardias` | `?desde=` y `?hasta=` (opcionales, `2027-01-31`; los dos días entran; cuenta la fecha de la ausencia; si falta uno, ese extremo queda abierto) | `[EstadisticaGuardiasDTO {profesor: ProfesorDTO, guardias}]`: guardias `ASIGNADA` de cada profesor, también los desactivados y los que tienen 0, de más a menos y a igual número por apellidos y nombre. Sin fechas, cuenta todas (las futuras también: son guardias asignadas, no necesariamente ya hechas). `desde` posterior a `hasta` → 400 «La fecha de inicio no puede ser posterior a la de fin» |
 
 **Zona jefatura: datos del centro** (rol `ADMIN`)
 
@@ -244,7 +245,7 @@ Convención: `GET` lista o consulta, `POST` crea o ejecuta una acción, `PUT` mo
 | PUT | `/api/admin/disponibilidades/{id}` | igual que POST | `DisponibilidadDTO` (disponibilidad o profesor inexistente → 404; mismos 400 que POST) |
 | DELETE | `/api/admin/disponibilidades/{id}` | | `204` (disponibilidad inexistente → 404) |
 
-DTO de salida previstos: `UsuarioDTO`, `ProfesorDTO {id, nombre, apellidos, email, activo}`, `GrupoDTO {id, nombre, etapa, activo}`, `HorarioDTO {id, profesor, grupo, diaSemana, horaInicio, horaFin, materia}`, `DisponibilidadDTO {id, profesor, diaSemana, horaInicio, horaFin, tipo}`, `AusenciaDTO {id, profesor: ProfesorDTO, fecha, horaInicio, horaFin, observaciones, estado}`, `CoberturaDTO {id, ausenciaId, fecha, grupo, materia, horaInicio, horaFin, estado, profesorAusente}`, `GuardiaDTO {id, estado, profesor, cobertura: CoberturaDTO}`.
+DTO de salida previstos: `UsuarioDTO`, `ProfesorDTO {id, nombre, apellidos, email, activo}`, `GrupoDTO {id, nombre, etapa, activo}`, `HorarioDTO {id, profesor, grupo, diaSemana, horaInicio, horaFin, materia}`, `DisponibilidadDTO {id, profesor, diaSemana, horaInicio, horaFin, tipo}`, `AusenciaDTO {id, profesor: ProfesorDTO, fecha, horaInicio, horaFin, observaciones, estado}`, `CoberturaDTO {id, ausenciaId, fecha, grupo, materia, horaInicio, horaFin, estado, profesorAusente}`, `GuardiaDTO {id, estado, profesor, cobertura: CoberturaDTO}`, `EstadisticaGuardiasDTO {profesor: ProfesorDTO, guardias}`.
 
 Se prueba con **Postman** (o el cliente HTTP de IntelliJ) antes de empezar la pantalla que lo usa. La colección se guarda en `docs/postman/`.
 
@@ -364,7 +365,7 @@ Los diseños de referencia están en el Figma del equipo (enlace en la memoria).
 ```
 guardIA/
 ├── README.md               cómo arrancar cada parte
-├── docker-compose.yml      MariaDB para desarrollo con los scripts de database/
+├── docker-compose.yml      MariaDB (con los scripts de database/) y el backend, para desarrollo y demo
 ├── docs/
 │   ├── arquitectura.md     este documento (compartido backend / app)
 │   ├── plan-backend.md     cómo se construye el backend, por fases
@@ -375,7 +376,7 @@ guardIA/
 │   ├── 01_estructura.sql
 │   ├── 02_datos_iniciales.sql
 │   └── 03_datos_prueba.sql profesores, horarios, disponibilidades y ausencias de ejemplo
-├── backend/                Spring Boot (Maven), solo API REST
+├── backend/                Spring Boot (Maven), solo API REST; Dockerfile para ejecutarlo en Docker
 └── android/                (por crear) proyecto Android Studio
 ```
 
@@ -439,7 +440,7 @@ Detectados al revisar el repositorio (13/12/2026). No bloquean nada salvo que se
 - [x] `02_datos_iniciales.sql` solo tiene grupos; sin profesores, horarios y disponibilidades de prueba no se puede probar el flujo → `03_datos_prueba.sql` (B1.3).
 - [x] Lógica de candidatos para "cambiar guardia" metida en `GuardiaController.editar` (web) → `GuardiaService.buscarCandidatos(coberturaId, guardiaActualId)` (B1.5).
 - [x] `GuardiaService.listarPorProfesor` devolvía también las guardias `CANCELADA` → sustituido por `listarAsignadasPorProfesor` (B2.2).
-- [ ] `buscarCandidatos` devuelve los candidatos sin ningún orden (B6.a).
+- [x] `buscarCandidatos` devolvía los candidatos sin ningún orden → de menos a más guardias `ASIGNADA`, con los empates al azar (B6.a).
 - [x] Se podían registrar ausencias en cualquier fecha: el año 0001 entraba y uno posterior a 9999 daba 500 → desde hace 30 días hasta dentro de un año (B5.5).
 - [x] `HorarioService.eliminar` y `DisponibilidadService.eliminar` borraban sin comprobar que existe el registro → ahora 404 (B4.3 y B4.4).
 - [x] `spring.jpa.open-in-view=false`: los DTO deben construirse dentro del servicio o con relaciones ya cargadas. Todas las relaciones son `@ManyToOne`/`@OneToOne` (carga EAGER por defecto) → comprobado en la revisión de B2: `GuardiaDTO` sale con la cadena completa (cobertura, ausencia, profesores y grupo) sin errores.
@@ -460,3 +461,5 @@ Decisiones de arquitectura:
 | 2026-12-13 | Reparto: backend y BD → Aitor; app Android → otra persona, en paralelo. |
 | 2026-12-16 | Reparto actualizado (sustituye al anterior): backend y BD → Aitor y Juan Carlos; app Android → Sofía Fernández. |
 | 2027-01-01 | Todos los errores de la API responden `{"mensaje": "..."}`, también 401, 403, 404 de ruta, 405, 415 y 500; las peticiones simultáneas que chocan dan 409 (§4.4). |
+| 2027-01-01 | La asignación automática (B6.b) solo se hace si jefatura la pide al aceptar una ausencia (`?asignar=true`). Sin el parámetro, `aceptar` sigue como antes y las coberturas quedan pendientes; la app puede añadir la opción cuando quiera. |
+| 2027-01-01 | El backend también se ejecuta en Docker (B6.f): `docker compose up -d --wait` levanta la BD y el backend, sin instalar Java; `docker compose up -d --wait db`, solo la BD, para desarrollar con `mvnw`. Contraseña del administrador fija en el compose (`admin123`), solo para desarrollo, como las de la BD. La API no cambia. |

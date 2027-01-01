@@ -138,12 +138,12 @@ Cuatro controladores con el mismo esquema: `ProfesorController`, `GrupoControlle
 
 | | Qué | Cómo | Toca la BD |
 |---|---|---|---|
-| a | Ordenar candidatos | Contar las guardias `ASIGNADA` de cada candidato (`countByProfesorIdAndEstado`), barajar la lista (`Collections.shuffle`) y ordenarla de menos a más guardias. Al barajar antes de ordenar, los empates quedan al azar | No |
-| b | Asignación automática | Al aceptar una ausencia, asignar cada cobertura al primer candidato de (a). Si no hay candidatos, la cobertura queda pendiente. Jefatura puede cambiarla igual que ahora | No |
-| c | Estadísticas | `GET /api/admin/estadisticas/guardias?desde=&hasta=` → `[{profesor, guardias}]` con una consulta `@Query` agrupada | No |
+| a | Ordenar candidatos | Contar las guardias `ASIGNADA` de cada candidato (una sola consulta agrupada, `GuardiaRepository.contarAsignadasPorProfesor`, la misma de (c)), barajar la lista (`Collections.shuffle`) y ordenarla de menos a más guardias. Al barajar antes de ordenar, los empates quedan al azar. El `Random` se puede cambiar en los tests. Hecho | No |
+| b | Asignación automática | Solo si se pide: `POST /aceptar?asignar=true` (sin el parámetro, todo sigue igual). `GuardiaService.asignarAutomaticamente` recibe las coberturas que quedan sin cubrir (las que devuelve `generarCoberturas` y las que libera `cancelarPorAusencia`), las recorre por hora de inicio y llama a `asignar` con el primer candidato de (a); los candidatos se recalculan en cada una, para que no le caigan todas al mismo. Si no hay candidatos, la cobertura queda pendiente. Todo en la transacción de `aceptar`; responde `204`. Jefatura puede cambiarla igual que ahora. Hecho | No |
+| c | Estadísticas | `GET /api/admin/estadisticas/guardias?desde=&hasta=` → `[{profesor, guardias}]`. La consulta cuenta en una subconsulta por profesor (con un `LEFT JOIN` y el filtro de fechas en el `WHERE` desaparecerían los que tienen 0). Salen todos los profesores, de más a menos guardias y a igual número por apellidos y nombre; `desde` posterior a `hasta` → 400. Hecho | No |
 | d | JWT | `POST /api/auth/login` devuelve un token; filtro que lo valida. Sustituye a Basic | No |
 | e | Notificaciones push | Tabla nueva `dispositivos (profesor_id, token_fcm)`, endpoint para registrar el token, envío con Firebase Admin SDK al asignar una guardia. Requiere coordinar con la app | Sí |
-| f | Despliegue | `Dockerfile` del backend y añadirlo al `docker-compose.yml` | No |
+| f | Despliegue | `Dockerfile` del backend en dos etapas (compilar con Maven sobre el JDK; ejecutar el `.jar` sobre el JRE) y servicio `backend` en el `docker-compose.yml`, que arranca cuando la BD está lista y se conecta a ella por el nombre del servicio (`SPRING_DATASOURCE_URL`, sin tocar `application.properties`). Solo para desarrollo y demo: contraseñas a la vista, sin HTTPS ni servidor en internet. Hecho | No |
 
 (a), (b) y (c) son los que más acercan el proyecto a lo que prometía la memoria.
 

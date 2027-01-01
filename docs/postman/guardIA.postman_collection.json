@@ -1223,6 +1223,23 @@
                   "    });",
                   "});",
                   "",
+                  "// B6.a: de menos a más guardias (lo que dicen las estadísticas)",
+                  "const candidatos = pm.response.json();",
+                  "const auth = 'Basic ' + CryptoJS.enc.Base64.stringify(CryptoJS.enc.Utf8.parse(",
+                  "    pm.variables.get('adminEmail') + ':' + pm.variables.get('adminPassword')));",
+                  "pm.sendRequest({",
+                  "    url: pm.variables.get('baseUrl') + '/api/admin/estadisticas/guardias',",
+                  "    header: { Authorization: auth }",
+                  "}, (err, res) => {",
+                  "    pm.test('los candidatos salen de menos a más guardias', function () {",
+                  "        pm.expect(err).to.be.null;",
+                  "        const guardias = {};",
+                  "        res.json().forEach(f => guardias[f.profesor.id] = f.guardias);",
+                  "        const cuentas = candidatos.map(p => guardias[p.id]);",
+                  "        cuentas.forEach((n, i) => { if (i > 0) pm.expect(n).to.be.at.least(cuentas[i - 1]); });",
+                  "    });",
+                  "});",
+                  "",
                   "// «asignar guardia» se la da al primer candidato",
                   "if (pm.response.code === 200 && pm.response.json().length > 0) {",
                   "    pm.collectionVariables.set('jefaturaSustitutoId', pm.response.json()[0].id);",
@@ -2384,6 +2401,448 @@
                   "    pm.expect(candidatos).to.be.an('array').that.is.not.empty;",
                   "    const ausente = Number(pm.collectionVariables.get('jefaturaSustitutoId'));",
                   "    candidatos.forEach(p => pm.expect(p.id).to.not.eql(ausente));",
+                  "});",
+                  "",
+                  "// La asignación automática (B6.b) le da la cobertura al primero",
+                  "if (pm.response.code === 200 && pm.response.json().length > 0) {",
+                  "    pm.collectionVariables.set('automaticaProfesorId', pm.response.json()[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "automática: asignar la cobertura al primer candidato",
+          "description": "B6.b. La cobertura liberada pasa al primer candidato. Después se le registra una ausencia que la cubre y se acepta con ?asignar=true: su guardia y sus clases de esas horas quedan sin cubrir y se asignan solas.",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"coberturaId\": {{jefaturaCoberturaId}},\n  \"profesorId\": {{automaticaProfesorId}}\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/guardias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201: guardia ASIGNADA al primer candidato', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().profesor.id).to.eql(Number(pm.collectionVariables.get('automaticaProfesorId')));",
+                  "});",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set('automaticaGuardiaId', pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "automática: registrar ausencia del que tiene la guardia",
+          "description": "De 08:00 a 13:30: cubre la hora de la guardia y sus clases de la mañana.",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{automaticaProfesorId}},\n  \"fecha\": \"{{jefaturaFecha}}\",\n  \"horaInicio\": \"08:00\",\n  \"horaFin\": \"13:30\",\n  \"observaciones\": \"Registrada por jefatura desde Postman (se acepta con asignación automática)\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/ausencias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201: ausencia creada como PENDIENTE', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().estado).to.eql('PENDIENTE');",
+                  "});",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set('automaticaAusenciaId', pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "aceptar con un asignar que no es true ni false",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/admin/ausencias/{{automaticaAusenciaId}}/aceptar?asignar=abc"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: formato incorrecto (la ausencia sigue pendiente: la siguiente petición la acepta)', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Datos con formato incorrecto');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "aceptar la ausencia con asignación automática",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/admin/ausencias/{{automaticaAusenciaId}}/aceptar?asignar=true"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204: ausencia aceptada', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "automática: lo que deja sin cubrir está asignado o no tiene candidatos",
+          "description": "Cuenta la cobertura de la guardia que tenía el ausente y las coberturas nuevas de su ausencia. Las asignadas no pueden ser del ausente; las que siguen pendientes no tienen candidatos (se piden aparte).",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/guardias?fecha={{jefaturaFecha}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const dia = pm.response.json();",
+                  "const ausente = Number(pm.collectionVariables.get('automaticaProfesorId'));",
+                  "const ausenciaId = Number(pm.collectionVariables.get('automaticaAusenciaId'));",
+                  "const liberada = Number(pm.collectionVariables.get('jefaturaCoberturaId'));",
+                  "const afectada = c => c.id === liberada || c.ausenciaId === ausenciaId;",
+                  "",
+                  "pm.test('200: la guardia del ausente se ha cancelado', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const id = Number(pm.collectionVariables.get('automaticaGuardiaId'));",
+                  "    pm.expect(dia.guardias.find(g => g.id === id)).to.be.undefined;",
+                  "});",
+                  "",
+                  "pm.test('las coberturas asignadas solas no son del ausente', function () {",
+                  "    dia.guardias.filter(g => afectada(g.cobertura)).forEach(g => {",
+                  "        pm.expect(g.profesor.id).to.not.eql(ausente);",
+                  "        pm.expect(g.estado).to.eql('ASIGNADA');",
+                  "    });",
+                  "});",
+                  "",
+                  "// Una cobertura solo puede seguir pendiente si nadie puede hacerla",
+                  "const auth = 'Basic ' + CryptoJS.enc.Base64.stringify(CryptoJS.enc.Utf8.parse(",
+                  "    pm.variables.get('adminEmail') + ':' + pm.variables.get('adminPassword')));",
+                  "dia.coberturasPendientes.filter(afectada).forEach(c => {",
+                  "    pm.sendRequest({",
+                  "        url: pm.variables.get('baseUrl') + '/api/admin/coberturas/' + c.id + '/candidatos',",
+                  "        method: 'GET',",
+                  "        header: { Authorization: auth }",
+                  "    }, (error, respuesta) => {",
+                  "        pm.test('la cobertura ' + c.id + ' sigue pendiente porque no tiene candidatos', function () {",
+                  "            pm.expect(error).to.be.null;",
+                  "            pm.expect(respuesta.code).to.eql(200);",
+                  "            pm.expect(respuesta.json()).to.eql([]);",
+                  "        });",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "aceptar con asignación una ausencia ya revisada",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/admin/ausencias/{{automaticaAusenciaId}}/aceptar?asignar=true"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: ya ha sido revisada', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('La ausencia ya ha sido revisada');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "estadísticas de guardias",
+          "description": "Sin fechas cuenta todas las guardias ASIGNADA. Salen también los profesores desactivados y los que tienen 0.",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/estadisticas/guardias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: todos los profesores, de más a menos guardias, sin contraseñas', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const filas = pm.response.json();",
+                  "    pm.expect(filas).to.be.an('array').that.is.not.empty;",
+                  "    filas.forEach((f, i) => {",
+                  "        pm.expect(f.guardias).to.be.a('number').that.is.at.least(0);",
+                  "        pm.expect(f.profesor).to.have.all.keys('id', 'nombre', 'apellidos', 'email', 'activo');",
+                  "        if (i > 0) pm.expect(f.guardias).to.be.at.most(filas[i - 1].guardias);",
+                  "    });",
+                  "    const ids = filas.map(f => f.profesor.id);",
+                  "    pm.expect(new Set(ids).size).to.eql(ids.length);",
+                  "});",
+                  "",
+                  "pm.test('la sustituta de los datos de prueba tiene al menos una guardia', function () {",
+                  "    const suya = pm.response.json().find(f => f.profesor.email === pm.variables.get('sustitutaEmail'));",
+                  "    pm.expect(suya).to.not.be.undefined;",
+                  "    pm.expect(suya.guardias).to.be.at.least(1);",
+                  "});",
+                  "",
+                  "// Los demás piden «salen todos» y comparan con este total",
+                  "if (pm.response.code === 200) {",
+                  "    pm.collectionVariables.set('estadisticasTotal', pm.response.json().length);",
+                  "    pm.collectionVariables.set('estadisticasSustituta',",
+                  "        pm.response.json().find(f => f.profesor.email === pm.variables.get('sustitutaEmail')).guardias);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "estadísticas de un solo día con guardias",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/estadisticas/guardias?desde={{guardiaFecha}}&hasta={{guardiaFecha}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: los dos extremos entran y la sustituta cuenta su guardia de ese día', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const filas = pm.response.json();",
+                  "    pm.expect(filas).to.have.lengthOf(Number(pm.collectionVariables.get('estadisticasTotal')));",
+                  "    const suya = filas.find(f => f.profesor.email === pm.variables.get('sustitutaEmail'));",
+                  "    pm.expect(suya.guardias).to.be.within(1, Number(pm.collectionVariables.get('estadisticasSustituta')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "estadísticas de un rango sin guardias",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/estadisticas/guardias?desde=2099-01-01&hasta=2099-12-31"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: salen todos los profesores y ninguno tiene guardias en ese rango', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const filas = pm.response.json();",
+                  "    pm.expect(filas).to.have.lengthOf(Number(pm.collectionVariables.get('estadisticasTotal')));",
+                  "    filas.forEach(f => pm.expect(f.guardias).to.eql(0));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "estadísticas solo con desde",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/estadisticas/guardias?desde=2099-01-01"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: salen todos los profesores y ninguno tiene guardias en ese rango', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const filas = pm.response.json();",
+                  "    pm.expect(filas).to.have.lengthOf(Number(pm.collectionVariables.get('estadisticasTotal')));",
+                  "    filas.forEach(f => pm.expect(f.guardias).to.eql(0));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "estadísticas solo con hasta",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/estadisticas/guardias?hasta=1999-12-31"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: salen todos los profesores y ninguno tiene guardias en ese rango', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const filas = pm.response.json();",
+                  "    pm.expect(filas).to.have.lengthOf(Number(pm.collectionVariables.get('estadisticasTotal')));",
+                  "    filas.forEach(f => pm.expect(f.guardias).to.eql(0));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "estadísticas con desde y hasta vacíos",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/estadisticas/guardias?desde=&hasta="
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: vacío es como no poner nada', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json()).to.have.lengthOf(Number(pm.collectionVariables.get('estadisticasTotal')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "estadísticas con desde posterior a hasta",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/estadisticas/guardias?desde=2027-02-01&hasta=2027-01-01"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: la fecha de inicio no puede ser posterior a la de fin', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('La fecha de inicio no puede ser posterior a la de fin');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "estadísticas con una fecha mal escrita",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/estadisticas/guardias?desde=ayer"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: datos con formato incorrecto', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Datos con formato incorrecto');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "estadísticas como profesor",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{profesorEmail}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{profesorPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/estadisticas/guardias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403: un profesor no entra en la zona jefatura', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "estadísticas sin credenciales",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/estadisticas/guardias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401: sin credenciales', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Usuario o contraseña incorrectos');",
                   "});"
                 ]
               }

@@ -8,14 +8,22 @@ import com.guardia.backend.entity.Profesor;
 import com.guardia.backend.exception.NoEncontradoException;
 import com.guardia.backend.repository.AusenciaRepository;
 import com.guardia.backend.repository.CoberturaRepository;
+import com.guardia.backend.repository.ConteoGuardias;
 import com.guardia.backend.repository.GuardiaRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.text.Collator;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Random;
 
 @Service
 public class GuardiaService {
@@ -26,6 +34,14 @@ public class GuardiaService {
     private final ProfesorService profesorService;
     private final HorarioService horarioService;
     private final DisponibilidadService disponibilidadService;
+
+    // Desempata a los candidatos con las mismas guardias; los tests lo cambian
+    private Random azar = new Random();
+
+    // Fechas que abarcan todo cuando no se da `desde` o `hasta` (MariaDB
+    // guarda fechas de 1000-01-01 a 9999-12-31)
+    private static final LocalDate PRIMER_DIA = LocalDate.of(1000, 1, 1);
+    private static final LocalDate ULTIMO_DIA = LocalDate.of(9999, 12, 31);
 
     public GuardiaService(
             GuardiaRepository guardiaRepository,
@@ -41,6 +57,10 @@ public class GuardiaService {
         this.profesorService = profesorService;
         this.horarioService = horarioService;
         this.disponibilidadService = disponibilidadService;
+    }
+
+    void setAzar(Random azar) {
+        this.azar = azar;
     }
 
     public List<Guardia> listar() {
@@ -135,7 +155,66 @@ public class GuardiaService {
             }
         }
 
+        ordenarPorGuardias(candidatos);
+
         return candidatos;
+    }
+
+    /**
+     * De menos a más guardias ASIGNADA. Se baraja antes de ordenar: como el
+     * orden es estable, los que empatan quedan al azar.
+     */
+    private void ordenarPorGuardias(List<Profesor> candidatos) {
+
+        if (candidatos.size() < 2) {
+            return;
+        }
+
+        Map<Long, Long> guardias = new HashMap<>();
+
+        for (ConteoGuardias conteo :
+                guardiaRepository.contarAsignadasPorProfesor(
+                        PRIMER_DIA, ULTIMO_DIA)) {
+
+            guardias.put(conteo.profesor().getId(), conteo.guardias());
+        }
+
+        Collections.shuffle(candidatos, azar);
+
+        candidatos.sort(Comparator.comparing(
+                profesor -> guardias.getOrDefault(profesor.getId(), 0L)));
+    }
+
+    /**
+     * Guardias ASIGNADA de cada profesor, también los desactivados y los que
+     * tienen 0, de más a menos y a igual número por apellidos y nombre.
+     *
+     * @param desde primer día (incluido); null = desde siempre
+     * @param hasta último día (incluido); null = sin límite
+     */
+    public List<ConteoGuardias> estadisticas(LocalDate desde, LocalDate hasta) {
+
+        if (desde != null && hasta != null && desde.isAfter(hasta)) {
+            throw new IllegalArgumentException(
+                    "La fecha de inicio no puede ser posterior a la de fin");
+        }
+
+        List<ConteoGuardias> conteos = new ArrayList<>(
+                guardiaRepository.contarAsignadasPorProfesor(
+                        desde != null ? desde : PRIMER_DIA,
+                        hasta != null ? hasta : ULTIMO_DIA));
+
+        // Alfabético en español: «Álvarez» va con la A, no detrás de la Z
+        Collator alfabeto = Collator.getInstance(Locale.forLanguageTag("es"));
+
+        conteos.sort(Comparator
+                .comparingLong(ConteoGuardias::guardias).reversed()
+                .thenComparing(c -> c.profesor().getUsuario().getApellidos(),
+                        alfabeto)
+                .thenComparing(c -> c.profesor().getUsuario().getNombre(),
+                        alfabeto));
+
+        return conteos;
     }
 
     public boolean puedeRealizarGuardia(
@@ -327,9 +406,13 @@ public class GuardiaService {
      * Al aceptar una ausencia: cancela las guardias ASIGNADA del profesor
      * ausente que coinciden con sus horas. Sus coberturas vuelven a
      * PENDIENTE, como al cancelar una guardia a mano.
+     *
+     * @return las coberturas que quedan libres (son de otras ausencias)
      */
     @Transactional
-    public void cancelarPorAusencia(Ausencia ausencia) {
+    public List<Cobertura> cancelarPorAusencia(Ausencia ausencia) {
+
+        List<Cobertura> liberadas = new ArrayList<>();
 
         List<Guardia> guardias =
                 guardiaRepository
@@ -352,6 +435,35 @@ public class GuardiaService {
                     cobertura.getHoraFin())) {
 
                 marcarCancelada(guardia);
+
+                liberadas.add(cobertura);
+            }
+        }
+
+        return liberadas;
+    }
+
+    /**
+     * B6.b: asigna cada cobertura al primer candidato (el que menos guardias
+     * tiene). Se recorren por hora de inicio y los candidatos se calculan de
+     * nuevo en cada una: así cuentan las guardias recién asignadas y no le
+     * caen todas al mismo profesor. Una cobertura sin candidatos se queda
+     * PENDIENTE, sin error: queda para jefatura.
+     */
+    @Transactional
+    public void asignarAutomaticamente(List<Cobertura> coberturas) {
+
+        List<Cobertura> ordenadas = new ArrayList<>(coberturas);
+
+        ordenadas.sort(Comparator.comparing(Cobertura::getHoraInicio));
+
+        for (Cobertura cobertura : ordenadas) {
+
+            List<Profesor> candidatos = candidatos(cobertura, null);
+
+            if (!candidatos.isEmpty()) {
+                // Pasa por las mismas comprobaciones que una asignación a mano
+                asignar(cobertura.getId(), candidatos.get(0).getId());
             }
         }
     }

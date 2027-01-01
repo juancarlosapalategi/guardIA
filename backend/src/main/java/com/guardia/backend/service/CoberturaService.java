@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -52,16 +53,21 @@ public class CoberturaService {
                         fecha, "PENDIENTE");
     }
 
+    /**
+     * @return las coberturas creadas (vacía si la ausencia ya las tenía)
+     */
     @Transactional
-    public void generarCoberturas(Ausencia ausencia) {
+    public List<Cobertura> generarCoberturas(Ausencia ausencia) {
 
         if (!ausencia.getEstado().equals("ACEPTADA")) {
             throw new IllegalArgumentException(
                     "La ausencia debe estar aceptada");
         }
 
+        List<Cobertura> creadas = new ArrayList<>();
+
         if (coberturaRepository.existsByAusenciaId(ausencia.getId())) {
-            return;
+            return creadas;
         }
 
         int diaSemana = ausencia.getFecha()
@@ -101,7 +107,11 @@ public class CoberturaService {
                 cobertura.setEstado("PENDIENTE");
 
                 coberturaRepository.save(cobertura);
+
+                creadas.add(cobertura);
             }
         }
+
+        return creadas;
     }
 }

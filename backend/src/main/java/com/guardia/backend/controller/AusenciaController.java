@@ -54,10 +54,13 @@ public class AusenciaController {
         return AusenciaDTO.desde(ausencia);
     }
 
+    // ?asignar=true: además asigna las coberturas a su primer candidato (B6.b)
     @PostMapping("/{id}/aceptar")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void aceptar(@PathVariable Long id) {
-        ausenciaService.aceptar(id);
+    public void aceptar(@PathVariable Long id,
+                        @RequestParam(defaultValue = "false") boolean asignar) {
+
+        ausenciaService.aceptar(id, asignar);
     }
 
     @PostMapping("/{id}/rechazar")
