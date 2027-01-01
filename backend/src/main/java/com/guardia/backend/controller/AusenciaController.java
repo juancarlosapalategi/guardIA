@@ -15,12 +15,16 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 
 // Jefatura: ausencias de cualquier profesor
 @RestController
 @RequestMapping("/api/admin/ausencias")
 public class AusenciaController {
+
+    private static final ZoneId ZONA = ZoneId.of("Europe/Madrid");
 
     private final AusenciaService ausenciaService;
 
@@ -45,7 +49,7 @@ public class AusenciaController {
         Ausencia ausencia = ausenciaService.registrar(
                 datos.profesorId(),
                 datos.fecha(), datos.horaInicio(), datos.horaFin(),
-                datos.observaciones());
+                datos.observaciones(), LocalDate.now(ZONA));
 
         return AusenciaDTO.desde(ausencia);
     }

@@ -21,12 +21,16 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.security.Principal;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 
 // Siempre sobre el profesor autenticado: ninguna ruta recibe un profesorId
 @RestController
 @RequestMapping("/api/profesor")
 public class ZonaProfesorController {
+
+    private static final ZoneId ZONA = ZoneId.of("Europe/Madrid");
 
     private final ProfesorService profesorService;
     private final HorarioService horarioService;
@@ -85,7 +89,7 @@ public class ZonaProfesorController {
         Ausencia ausencia = ausenciaService.registrar(
                 profesorActual(principal).getId(),
                 datos.fecha(), datos.horaInicio(), datos.horaFin(),
-                datos.observaciones());
+                datos.observaciones(), LocalDate.now(ZONA));
 
         return AusenciaDTO.desde(ausencia);
     }

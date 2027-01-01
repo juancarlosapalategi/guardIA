@@ -144,7 +144,7 @@ backend/src/main/java/com/guardia/backend/
    ```
    Para lo que envía la app se usan records de entrada aparte (`NuevaAusenciaDTO`, `HorarioFormDTO`...), sin `id` ni `estado`.
 3. Los controladores solo traducen HTTP ↔ servicio. Validaciones y reglas, en el servicio.
-4. Errores: los servicios ya lanzan `IllegalArgumentException` con un mensaje en español. `ApiErrores` la convierte en `400 {"mensaje": "..."}`. Recurso inexistente: `404 {"mensaje": "..."}`.
+4. Errores: los servicios ya lanzan `IllegalArgumentException` con un mensaje en español. `ApiErrores` la convierte en `400 {"mensaje": "..."}`. Recurso inexistente: `404 {"mensaje": "..."}`. Todos los demás errores (401, 403, 405, 409, 415, 500) llevan el mismo formato: ver §4.4.
 5. Fechas y horas en JSON como texto ISO: `"2026-12-14"`, `"09:20:00"`.
 
 ### 4.3 Seguridad
@@ -167,11 +167,29 @@ SecurityFilterChain seguridad(HttpSecurity http) throws Exception {
 }
 ```
 
+En el código real, `httpBasic` y `exceptionHandling` llevan además un *entry point* y un `accessDeniedHandler` propios para que el 401 y el 403 respondan `{"mensaje": "..."}` como el resto de errores (§4.4).
+
 Mejora opcional, solo si sobra tiempo: cambiar a token JWT (`POST /api/auth/login` devuelve un token). Para la memoria basta con explicar por qué se eligió Basic y cuál es su límite (sin HTTPS, la contraseña viaja en claro).
 
 ### 4.4 Contrato de la API (v1)
 
 Convención: `GET` lista o consulta, `POST` crea o ejecuta una acción, `PUT` modifica, `DELETE` borra. Las acciones de estado (`aceptar`, `cancelar`, `activar`...) son `POST` sobre una subruta con el nombre de la acción.
+
+**Errores** (todas las rutas): el cuerpo es siempre `{"mensaje": "..."}`, en español y listo para enseñarlo tal cual.
+
+| Código | Cuándo | `mensaje` |
+|---|---|---|
+| 400 | Regla de negocio o validación (con varios errores, el del primer campo en el orden del formulario) | El de la regla: «Selecciona una fecha», «El grupo ya existe»... |
+| 400 | JSON mal formado, o un id o `diaSemana` que no es un entero de verdad (`1.5`, `1e2`, `1.0` o `"1"` entre comillas) | «Datos con formato incorrecto» |
+| 401 | Sin credenciales, contraseña mala o usuario desactivado (con la cabecera `WWW-Authenticate`) | «Usuario o contraseña incorrectos» |
+| 403 | El rol no puede entrar en esa zona | «No tienes permiso para hacer esto» |
+| 404 | Recurso inexistente / ruta que no existe | «Profesor no encontrado»... / «Ruta no encontrada» |
+| 405 | Método que la ruta no admite (con la cabecera `Allow`) | «Método no permitido» |
+| 409 | Dos peticiones a la vez sobre lo mismo (dos altas con el mismo nombre o correo, dos ediciones del mismo registro). No queda nada a medias; al reintentar llega el 400 de la regla | «Otra persona ha cambiado estos datos a la vez. Vuelve a intentarlo» |
+| 415 | Cuerpo que no es `application/json` | «Los datos deben enviarse en JSON» |
+| 500 | Fallo del servidor (sin detalles internos) | «Error interno del servidor» |
+
+**Formatos de entrada** (todas las rutas): las horas se guardan sin segundos (`"09:00:30"` se guarda y se devuelve como `"09:00:00"`). En los textos se quitan los espacios de los extremos (también los espacios duros, U+00A0) antes de comprobar si están vacíos y su longitud. La contraseña se guarda tal cual.
 
 **Común**
 
@@ -186,19 +204,19 @@ Convención: `GET` lista o consulta, `POST` crea o ejecuta una acción, `PUT` mo
 | GET | `/api/profesor/horario` | | `[HorarioDTO]` |
 | GET | `/api/profesor/guardias` | | `[GuardiaDTO]` (solo `ASIGNADA`) |
 | GET | `/api/profesor/ausencias` | | `[AusenciaDTO]` (la más reciente primero; en el mismo día, por hora) |
-| POST | `/api/profesor/ausencias` | `{fecha, horaInicio, horaFin, observaciones}` | `201 AusenciaDTO` |
+| POST | `/api/profesor/ausencias` | `{fecha, horaInicio, horaFin, observaciones}` (fecha de lunes a viernes, desde hace 30 días hasta dentro de un año, contando hoy en Madrid) | `201 AusenciaDTO` (fecha fuera de ese margen → 400 «La fecha debe estar entre hace 30 días y dentro de un año») |
 
 **Zona jefatura: día a día** (rol `ADMIN`)
 
 | Método | Ruta | Cuerpo / parámetros | Respuesta |
 |---|---|---|---|
 | GET | `/api/admin/ausencias` | `?estado=` (opcional): `PENDIENTE`, `ACEPTADA` o `RECHAZADA`; otro valor → 400 | `[AusenciaDTO]` (la más reciente primero; en el mismo día, por hora) |
-| POST | `/api/admin/ausencias` | `{profesorId, fecha, horaInicio, horaFin, observaciones}` | `201 AusenciaDTO` (`profesorId` inexistente → 404; profesor desactivado → 400) |
+| POST | `/api/admin/ausencias` | `{profesorId, fecha, horaInicio, horaFin, observaciones}` (mismo margen de fechas que la del profesor) | `201 AusenciaDTO` (`profesorId` inexistente → 404; profesor desactivado o fecha fuera del margen → 400) |
 | POST | `/api/admin/ausencias/{id}/aceptar` | | `204` (genera las coberturas y cancela las guardias `ASIGNADA` del profesor que coinciden con la ausencia: sus coberturas vuelven a `PENDIENTE`; ausencia inexistente → 404; si no está `PENDIENTE` → 400) |
 | POST | `/api/admin/ausencias/{id}/rechazar` | | `204` (ausencia inexistente → 404; si no está `PENDIENTE` → 400) |
 | GET | `/api/admin/guardias` | `?fecha=2026-12-14` (por defecto hoy) | `{coberturasPendientes:[CoberturaDTO], guardias:[GuardiaDTO]}` (`guardias` solo `ASIGNADA`: al cancelar una, su cobertura vuelve a `coberturasPendientes`; las dos listas por hora de inicio) |
 | GET | `/api/admin/coberturas/{id}/candidatos` | | `[ProfesorDTO]` (cobertura inexistente → 404; si no está `PENDIENTE` → 400) |
-| POST | `/api/admin/guardias` | `{coberturaId, profesorId}` | `201 GuardiaDTO` (cobertura o profesor inexistente → 404; 400 si la cobertura no está `PENDIENTE`, su ausencia no está `ACEPTADA` o el profesor no está disponible) |
+| POST | `/api/admin/guardias` | `{coberturaId, profesorId}` | `201 GuardiaDTO` (cobertura o profesor inexistente → 404; 400 si la cobertura no está `PENDIENTE`, su ausencia no está `ACEPTADA` o el profesor no está disponible). Si llegan dos asignaciones de la misma cobertura a la vez, una da 201 y la otra 400 «La cobertura no está pendiente» |
 | GET | `/api/admin/guardias/{id}/candidatos` | | `[ProfesorDTO]` (para cambiar el profesor; no incluye al que ya la tiene; guardia inexistente → 404; si no está `ASIGNADA` → 400) |
 | PUT | `/api/admin/guardias/{id}` | `{profesorId}` | `GuardiaDTO` (guardia o profesor inexistente → 404; 400 si la guardia no está `ASIGNADA`, el profesor ya la tiene o no está disponible) |
 | POST | `/api/admin/guardias/{id}/cancelar` | | `204` (la cobertura vuelve a `PENDIENTE`; guardia inexistente → 404; ya cancelada → 400) |
@@ -317,7 +335,7 @@ class MisGuardiasViewModel(private val repo: ProfesorRepository) : ViewModel() {
 ```
 
 - La pantalla (`@Composable`) solo pinta el estado y llama a funciones del ViewModel; no llama a Retrofit.
-- Los repositorios convierten errores HTTP en mensajes legibles (400 → el `mensaje` del backend; 401 → "Usuario o contraseña incorrectos"; sin red → "No se puede conectar con el servidor").
+- Los repositorios convierten errores HTTP en mensajes legibles: cualquier respuesta de error del backend trae `mensaje` y se puede enseñar tal cual (también el 401, «Usuario o contraseña incorrectos»); sin red → "No se puede conectar con el servidor". Tabla de errores en §4.4.
 - Cada lista tiene botón o gesto de "refrescar" (sustituye a las notificaciones push mientras no existan).
 - Los formularios de la gestión del centro siguen todos el mismo esquema: pantalla de lista → botón "+" o pulsar un elemento → pantalla de formulario (sirve para crear y para editar) → guardar y volver. Se hace uno bien (grupos, el más simple) y los demás se copian de él.
 
@@ -421,7 +439,7 @@ Detectados al revisar el repositorio (13/12/2026). No bloquean nada salvo que se
 - [x] Lógica de candidatos para "cambiar guardia" metida en `GuardiaController.editar` (web) → `GuardiaService.buscarCandidatos(coberturaId, guardiaActualId)` (B1.5).
 - [x] `GuardiaService.listarPorProfesor` devolvía también las guardias `CANCELADA` → sustituido por `listarAsignadasPorProfesor` (B2.2).
 - [ ] `buscarCandidatos` devuelve los candidatos sin ningún orden (B6.a).
-- [ ] Se pueden registrar ausencias en fechas pasadas, y no hay límite de fechas: el año 0001 entra y uno posterior a 9999 da 500. Decidir el rango (B5.5).
+- [x] Se podían registrar ausencias en cualquier fecha: el año 0001 entraba y uno posterior a 9999 daba 500 → desde hace 30 días hasta dentro de un año (B5.5).
 - [x] `HorarioService.eliminar` y `DisponibilidadService.eliminar` borraban sin comprobar que existe el registro → ahora 404 (B4.3 y B4.4).
 - [x] `spring.jpa.open-in-view=false`: los DTO deben construirse dentro del servicio o con relaciones ya cargadas. Todas las relaciones son `@ManyToOne`/`@OneToOne` (carga EAGER por defecto) → comprobado en la revisión de B2: `GuardiaDTO` sale con la cadena completa (cobertura, ausencia, profesores y grupo) sin errores.
 
@@ -440,3 +458,4 @@ Decisiones de arquitectura:
 | 2026-12-13 | Seguridad de la API con HTTP Basic sin sesión (JWT queda como opcional). |
 | 2026-12-13 | Reparto: backend y BD → Aitor; app Android → otra persona, en paralelo. |
 | 2026-12-16 | Reparto actualizado (sustituye al anterior): backend y BD → Aitor y Juan Carlos; app Android → Sofía Fernández. |
+| 2027-01-01 | Todos los errores de la API responden `{"mensaje": "..."}`, también 401, 403, 404 de ruta, 405, 415 y 500; las peticiones simultáneas que chocan dan 409 (§4.4). |

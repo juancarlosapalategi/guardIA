@@ -86,6 +86,18 @@ class HorarioServiceTest {
     }
 
     @Test
+    void crearQuitaLosSegundosDeLasHoras() {
+        profesorYGrupoExisten();
+        when(horarioRepository.save(any(Horario.class)))
+                .thenAnswer(i -> i.getArgument(0));
+
+        Horario creada = crear(LUNES, "09:00:00.999999999", "10:00:30");
+
+        assertEquals(LocalTime.parse("09:00"), creada.getHoraInicio());
+        assertEquals(LocalTime.parse("10:00"), creada.getHoraFin());
+    }
+
+    @Test
     void crearRechazaUnaClaseQueSolapaConOtraDelGrupo() {
         profesorYGrupoExisten();
         when(horarioRepository.findByGrupoIdAndDiaSemana(1L, LUNES))

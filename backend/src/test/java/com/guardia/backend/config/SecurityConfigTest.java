@@ -24,6 +24,8 @@ import java.util.List;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // Comprueba las reglas por rol de SecurityConfig sin BD: solo la capa web,
@@ -56,16 +58,27 @@ class SecurityConfigTest {
     }
 
     @Test
+    void el401LlevaMensajeYLaCabeceraDeHttpBasic() throws Exception {
+        mockMvc.perform(get("/api/admin/grupos"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string("WWW-Authenticate", "Basic realm=\"guardIA\""))
+                .andExpect(jsonPath("$.mensaje").value("Usuario o contraseña incorrectos"));
+    }
+
+    @Test
     void conContrasenaMalaDa401() throws Exception {
         // No hay usuarios reales en esta prueba: cualquier credencial es mala
         mockMvc.perform(get("/api/admin/grupos").with(httpBasic("admin@guardia.local", "mala")))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.mensaje").value("Usuario o contraseña incorrectos"));
     }
 
     @Test
     @WithMockUser(roles = "PROFESOR")
     void unProfesorNoEntraEnLaZonaDeJefatura() throws Exception {
-        mockMvc.perform(get("/api/admin/grupos")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/admin/grupos"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.mensaje").value("No tienes permiso para hacer esto"));
     }
 
     @Test

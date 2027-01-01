@@ -97,6 +97,7 @@
                 "exec": [
                   "pm.test('401: no autenticado', function () {",
                   "    pm.response.to.have.status(401);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Usuario o contraseña incorrectos');",
                   "});"
                 ]
               }
@@ -124,6 +125,50 @@
                 "exec": [
                   "pm.test('401: contraseña incorrecta', function () {",
                   "    pm.response.to.have.status(401);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Usuario o contraseña incorrectos');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ruta inexistente",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/no-existe"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404: la ruta no existe', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Ruta no encontrada');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "método no permitido",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/auth/yo"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('405: método no permitido, con la cabecera Allow', function () {",
+                  "    pm.response.to.have.status(405);",
+                  "    pm.expect(pm.response.headers.get('Allow')).to.include('GET');",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Método no permitido');",
                   "});"
                 ]
               }
@@ -393,6 +438,139 @@
           ]
         },
         {
+          "name": "nueva ausencia sin datos (error del primer campo)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/profesor/ausencias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: con varios errores, el del primer campo', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Selecciona una fecha');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "nueva ausencia de hace más de 30 días",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fecha\": \"{{fechaFueraDeMargen}}\",\n  \"horaInicio\": \"09:00\",\n  \"horaFin\": \"10:00\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/profesor/ausencias"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Hace 40 días: fuera del margen (hasta 30 días atrás)",
+                  "const dia = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00Z');",
+                  "dia.setUTCDate(dia.getUTCDate() - 40);",
+                  "pm.variables.set('fechaFueraDeMargen', dia.toISOString().slice(0, 10));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: fecha fuera del margen', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('La fecha debe estar entre hace 30 días y dentro de un año');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "nueva ausencia a más de un año",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fecha\": \"{{fechaFueraDeMargen}}\",\n  \"horaInicio\": \"09:00\",\n  \"horaFin\": \"10:00\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/profesor/ausencias"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Dentro de un año y 10 días: fuera del margen (hasta un año en adelante)",
+                  "const dia = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00Z');",
+                  "dia.setUTCFullYear(dia.getUTCFullYear() + 1);",
+                  "dia.setUTCDate(dia.getUTCDate() + 10);",
+                  "pm.variables.set('fechaFueraDeMargen', dia.toISOString().slice(0, 10));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: fecha fuera del margen', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('La fecha debe estar entre hace 30 días y dentro de un año');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "nueva ausencia en el año 10000",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fecha\": \"+10000-01-03\",\n  \"horaInicio\": \"09:00\",\n  \"horaFin\": \"10:00\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/profesor/ausencias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: fecha fuera del margen (antes daba 500)', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('La fecha debe estar entre hace 30 días y dentro de un año');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "mi horario como admin",
           "request": {
             "auth": {
@@ -413,6 +591,7 @@
                 "exec": [
                   "pm.test('403: el admin no entra en la zona profesor', function () {",
                   "    pm.response.to.have.status(403);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('No tienes permiso para hacer esto');",
                   "});"
                 ]
               }
@@ -628,6 +807,45 @@
                   "pm.test('400: falta el profesor', function () {",
                   "    pm.response.to.have.status(400);",
                   "    pm.expect(pm.response.json().mensaje).to.eql('Selecciona un profesor');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "registrar ausencia para un profesor de hace más de 30 días",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{profesorId}},\n  \"fecha\": \"{{fechaFueraDeMargen}}\",\n  \"horaInicio\": \"09:00\",\n  \"horaFin\": \"10:00\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/ausencias"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Hace 40 días: fuera del margen (hasta 30 días atrás)",
+                  "const dia = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00Z');",
+                  "dia.setUTCDate(dia.getUTCDate() - 40);",
+                  "pm.variables.set('fechaFueraDeMargen', dia.toISOString().slice(0, 10));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: fecha fuera del margen', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('La fecha debe estar entre hace 30 días y dentro de un año');",
                   "});"
                 ]
               }
@@ -1233,6 +1451,87 @@
                   "pm.test('400: falta la cobertura', function () {",
                   "    pm.response.to.have.status(400);",
                   "    pm.expect(pm.response.json().mensaje).to.eql('Selecciona una cobertura');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "asignar con un id con decimales",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"coberturaId\": 1.5,\n  \"profesorId\": {{jefaturaSustitutoId}}\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/guardias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: el id tiene que ser entero', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Datos con formato incorrecto');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "asignar con un id en notación científica",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"coberturaId\": 1e2,\n  \"profesorId\": {{jefaturaSustitutoId}}\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/guardias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: el id tiene que ser entero', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Datos con formato incorrecto');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "asignar con un id entre comillas",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"coberturaId\": \"1\",\n  \"profesorId\": {{jefaturaSustitutoId}}\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/guardias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: el id tiene que ser un número, no un texto', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Datos con formato incorrecto');",
                   "});"
                 ]
               }
@@ -2316,6 +2615,99 @@
                   "pm.test('400: nombre demasiado largo', function () {",
                   "    pm.response.to.have.status(400);",
                   "    pm.expect(pm.response.json().mensaje).to.eql('El nombre no puede superar los 50 caracteres');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear grupo con espacios alrededor de un nombre de 50 caracteres",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"  {{centroGrupoLargo}}  \",\n  \"etapa\": \" Secundaria \"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/grupos"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// 50 caracteres exactos y único en cada ejecución; se envía con dos espacios a cada lado",
+                  "const nombre = ('Largo ' + pm.collectionVariables.get('centroSufijo') + ' ').padEnd(50, 'x');",
+                  "pm.collectionVariables.set('centroGrupoLargo', nombre);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201: los espacios de los extremos no cuentan para el límite', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().nombre).to.eql(pm.collectionVariables.get('centroGrupoLargo'));",
+                  "    pm.expect(pm.response.json().etapa).to.eql('Secundaria');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear grupo con un nombre de solo espacios duros",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"\\u00a0\\u00a0\",\n  \"etapa\": \"Secundaria\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/grupos"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: un nombre de espacios duros (U+00A0) está vacío', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Escribe el nombre del grupo');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear grupo con un cuerpo que no es JSON",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "text/plain" }],
+            "body": {
+              "mode": "raw",
+              "raw": "nombre=1A",
+              "options": { "raw": { "language": "text" } }
+            },
+            "url": "{{baseUrl}}/api/admin/grupos"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('415: el cuerpo tiene que ir en JSON', function () {",
+                  "    pm.response.to.have.status(415);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Los datos deben enviarse en JSON');",
                   "});"
                 ]
               }
@@ -4242,6 +4634,112 @@
           ]
         },
         {
+          "name": "crear horario sin datos (error del primer campo)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/horarios"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: con varios errores, el del primer campo', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Selecciona un profesor');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear horario con el día entre comillas",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{centroAId}},\n  \"grupoId\": {{centroGrupoId}},\n  \"diaSemana\": \"{{centroDia}}\",\n  \"horaInicio\": \"18:00\",\n  \"horaFin\": \"19:00\",\n  \"materia\": \"Segundos\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/horarios"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: el día tiene que ser un número, no un texto', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Datos con formato incorrecto');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear horario con segundos",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{centroAId}},\n  \"grupoId\": {{centroGrupoId}},\n  \"diaSemana\": {{centroDia}},\n  \"horaInicio\": \"18:00:30\",\n  \"horaFin\": \"19:00:59.999\",\n  \"materia\": \"Segundos\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/horarios"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201: las horas se guardan sin segundos', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().horaInicio).to.eql('18:00:00');",
+                  "    pm.expect(pm.response.json().horaFin).to.eql('19:00:00');",
+                  "});",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set('centroHorarioSegundosId', pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "borrar el horario con segundos",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/admin/horarios/{{centroHorarioSegundosId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204: horario borrado', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "crear disponibilidad de B",
           "description": "Disponible para guardias de 16:00 a 17:00, el día de la ausencia: así es candidato de su cobertura.",
           "request": {
@@ -4831,6 +5329,129 @@
                 "exec": [
                   "pm.test('401: sin credenciales', function () {",
                   "    pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "crear disponibilidad con segundos",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{centroBId}},\n  \"diaSemana\": {{centroDia}},\n  \"horaInicio\": \"18:00:30\",\n  \"horaFin\": \"19:00:59.999\",\n  \"tipo\": \"Guardia\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/disponibilidades"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201: las horas se guardan sin segundos', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().horaInicio).to.eql('18:00:00');",
+                  "    pm.expect(pm.response.json().horaFin).to.eql('19:00:00');",
+                  "});",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set('centroDispSegundosId', pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "borrar la disponibilidad con segundos",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/admin/disponibilidades/{{centroDispSegundosId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204: disponibilidad borrada', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "registrar ausencia de A en una fecha pasada reciente",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{centroAId}},\n  \"fecha\": \"{{centroFechaReciente}}\",\n  \"horaInicio\": \"18:00\",\n  \"horaFin\": \"19:00\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/ausencias"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Hace 5 días o, si cae en fin de semana, el viernes anterior: dentro del margen de 30 días",
+                  "const dia = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00Z');",
+                  "dia.setUTCDate(dia.getUTCDate() - 5);",
+                  "while (dia.getUTCDay() === 0 || dia.getUTCDay() === 6) {",
+                  "    dia.setUTCDate(dia.getUTCDate() - 1);",
+                  "}",
+                  "pm.collectionVariables.set('centroFechaReciente', dia.toISOString().slice(0, 10));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201: se puede registrar una ausencia de hace unos días', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().fecha).to.eql(pm.collectionVariables.get('centroFechaReciente'));",
+                  "    pm.expect(pm.response.json().estado).to.eql('PENDIENTE');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "registrar ausencia de A con segundos",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profesorId\": {{centroAId}},\n  \"fecha\": \"{{centroFechaReciente}}\",\n  \"horaInicio\": \"19:00:30\",\n  \"horaFin\": \"20:00:59.999\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/admin/ausencias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201: las horas se guardan sin segundos', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().horaInicio).to.eql('19:00:00');",
+                  "    pm.expect(pm.response.json().horaFin).to.eql('20:00:00');",
                   "});"
                 ]
               }

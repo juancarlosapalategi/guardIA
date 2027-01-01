@@ -65,6 +65,18 @@ class DisponibilidadServiceTest {
     }
 
     @Test
+    void crearQuitaLosSegundosDeLasHoras() {
+        when(profesorService.buscarPorId(1L)).thenReturn(profesor);
+        when(disponibilidadRepository.save(any(Disponibilidad.class)))
+                .thenAnswer(i -> i.getArgument(0));
+
+        Disponibilidad creada = crear(LUNES, "09:00:59", "10:00:00.5", "Guardia");
+
+        assertEquals(LocalTime.parse("09:00"), creada.getHoraInicio());
+        assertEquals(LocalTime.parse("10:00"), creada.getHoraFin());
+    }
+
+    @Test
     void crearRechazaUnaDisponibilidadQueSolapaConOtra() {
         when(profesorService.buscarPorId(1L)).thenReturn(profesor);
         when(disponibilidadRepository.findByProfesorIdAndDiaSemana(1L, LUNES))

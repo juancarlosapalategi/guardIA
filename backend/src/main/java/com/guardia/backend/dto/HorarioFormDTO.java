@@ -23,4 +23,8 @@ public record HorarioFormDTO(
         @NotBlank(message = "Escribe la materia")
         @Size(max = 100, message = "La materia no puede superar los 100 caracteres")
         String materia) {
+
+    public HorarioFormDTO {
+        materia = Textos.limpiar(materia);
+    }
 }

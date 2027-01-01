@@ -30,6 +30,8 @@ class AusenciaServiceTest {
     // Lunes y sábado
     private static final LocalDate LUNES = LocalDate.of(2027, 1, 4);
     private static final LocalDate SABADO = LocalDate.of(2027, 1, 9);
+    // "Hoy" fijo (miércoles): hace 30 días es lunes y dentro de un año, jueves
+    private static final LocalDate HOY = LocalDate.of(2027, 1, 6);
 
     @Mock
     private AusenciaRepository ausenciaRepository;
@@ -75,13 +77,13 @@ class AusenciaServiceTest {
         return assertThrows(IllegalArgumentException.class,
                 () -> ausenciaService.registrar(5L, fecha,
                         inicio == null ? null : LocalTime.parse(inicio),
-                        fin == null ? null : LocalTime.parse(fin), null));
+                        fin == null ? null : LocalTime.parse(fin), null, HOY));
     }
 
     @Test
     void registraUnaAusenciaPendiente() {
         Ausencia ausencia = ausenciaService.registrar(5L, LUNES,
-                LocalTime.of(9, 0), LocalTime.of(11, 0), "Médico");
+                LocalTime.of(9, 0), LocalTime.of(11, 0), "Médico", HOY);
 
         assertEquals("PENDIENTE", ausencia.getEstado());
         assertEquals(profesor, ausencia.getProfesor());
@@ -95,7 +97,7 @@ class AusenciaServiceTest {
     void sinProfesorPideSeleccionarUno() {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
                 () -> ausenciaService.registrar(null, LUNES,
-                        LocalTime.of(9, 0), LocalTime.of(11, 0), null));
+                        LocalTime.of(9, 0), LocalTime.of(11, 0), null, HOY));
 
         assertEquals("Selecciona un profesor", e.getMessage());
     }
@@ -107,7 +109,7 @@ class AusenciaServiceTest {
 
         assertThrows(NoEncontradoException.class,
                 () -> ausenciaService.registrar(99L, LUNES,
-                        LocalTime.of(9, 0), LocalTime.of(11, 0), null));
+                        LocalTime.of(9, 0), LocalTime.of(11, 0), null, HOY));
     }
 
     @Test
@@ -166,7 +168,7 @@ class AusenciaServiceTest {
                 .thenReturn(List.of(existente("RECHAZADA", "09:00", "11:00")));
 
         Ausencia ausencia = ausenciaService.registrar(5L, LUNES,
-                LocalTime.of(9, 0), LocalTime.of(11, 0), null);
+                LocalTime.of(9, 0), LocalTime.of(11, 0), null, HOY);
 
         assertEquals("PENDIENTE", ausencia.getEstado());
     }
@@ -177,8 +179,46 @@ class AusenciaServiceTest {
                 .thenReturn(List.of(existente("PENDIENTE", "09:00", "10:00")));
 
         Ausencia ausencia = ausenciaService.registrar(5L, LUNES,
-                LocalTime.of(10, 0), LocalTime.of(11, 0), null);
+                LocalTime.of(10, 0), LocalTime.of(11, 0), null, HOY);
 
         assertEquals("PENDIENTE", ausencia.getEstado());
+    }
+
+    @Test
+    void admiteFechasDesdeHace30DiasHastaDentroDeUnAno() {
+        LocalDate hace30 = HOY.minusDays(30);
+        LocalDate dentroDeUnAno = HOY.plusYears(1);
+
+        assertEquals(hace30, ausenciaService.registrar(5L, hace30,
+                LocalTime.of(9, 0), LocalTime.of(11, 0), null, HOY).getFecha());
+        assertEquals(dentroDeUnAno, ausenciaService.registrar(5L, dentroDeUnAno,
+                LocalTime.of(9, 0), LocalTime.of(11, 0), null, HOY).getFecha());
+    }
+
+    @Test
+    void rechazaFechasFueraDelMargen() {
+        String mensaje = "La fecha debe estar entre hace 30 días y dentro de un año";
+
+        assertEquals(mensaje, rechaza(HOY.minusDays(31), "09:00", "11:00").getMessage());
+        assertEquals(mensaje, rechaza(HOY.plusYears(1).plusDays(1), "09:00", "11:00").getMessage());
+        assertEquals(mensaje, rechaza(LocalDate.of(1, 1, 1), "09:00", "11:00").getMessage());
+        assertEquals(mensaje, rechaza(LocalDate.of(10000, 1, 3), "09:00", "11:00").getMessage());
+        verify(ausenciaRepository, never()).save(any());
+    }
+
+    @Test
+    void quitaLosSegundosDeLasHoras() {
+        Ausencia ausencia = ausenciaService.registrar(5L, LUNES,
+                LocalTime.parse("09:00:00.999999999"), LocalTime.parse("11:00:59"),
+                null, HOY);
+
+        assertEquals(LocalTime.of(9, 0), ausencia.getHoraInicio());
+        assertEquals(LocalTime.of(11, 0), ausencia.getHoraFin());
+    }
+
+    @Test
+    void horasQueSinSegundosSonIgualesNoSonValidas() {
+        assertEquals("Las horas no son válidas",
+                rechaza(LUNES, "09:00:10", "09:00:50").getMessage());
     }
 }

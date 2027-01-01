@@ -231,8 +231,10 @@ public class GuardiaService {
     @Transactional
     public Guardia asignar(Long coberturaId, Long profesorId) {
 
+        // Bloqueada: dos asignaciones simultáneas de la misma cobertura van
+        // una detrás de otra y la segunda recibe «La cobertura no está pendiente»
         Cobertura cobertura = coberturaRepository
-                .findById(coberturaId).orElse(null);
+                .findBloqueadaById(coberturaId).orElse(null);
 
         if (cobertura == null) {
             throw new NoEncontradoException(

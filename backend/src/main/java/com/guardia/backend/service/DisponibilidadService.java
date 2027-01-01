@@ -75,8 +75,8 @@ public class DisponibilidadService {
 
         disponibilidad.setProfesor(profesorService.buscarPorId(profesorId));
         disponibilidad.setDiaSemana(diaSemana);
-        disponibilidad.setHoraInicio(horaInicio);
-        disponibilidad.setHoraFin(horaFin);
+        disponibilidad.setHoraInicio(HorarioService.sinSegundos(horaInicio));
+        disponibilidad.setHoraFin(HorarioService.sinSegundos(horaFin));
         disponibilidad.setTipo(tipo.strip());
 
         return disponibilidad;
