@@ -1,6 +1,7 @@
 package com.guardia.backend.service;
 
 import com.guardia.backend.entity.Grupo;
+import com.guardia.backend.exception.NoEncontradoException;
 import com.guardia.backend.repository.GrupoRepository;
 import org.springframework.stereotype.Service;
 
@@ -23,11 +24,15 @@ public class GrupoService {
         return grupoRepository.findByActivoTrue();
     }
 
+    // Si no existe, NoEncontradoException (404)
     public Grupo buscarPorId(Long id) {
-        return grupoRepository.findById(id).orElse(null);
+        return grupoRepository.findById(id)
+                .orElseThrow(() -> new NoEncontradoException("Grupo no encontrado"));
     }
 
     public Grupo crear(String nombre, String etapa) {
+
+        nombre = nombre.strip();
 
         if (grupoRepository.existsByNombre(nombre)) {
             throw new IllegalArgumentException("El grupo ya existe");
@@ -36,49 +41,47 @@ public class GrupoService {
         Grupo grupo = new Grupo();
 
         grupo.setNombre(nombre);
-        grupo.setEtapa(etapa);
+        grupo.setEtapa(etapa.strip());
         grupo.setActivo(true);
 
         return grupoRepository.save(grupo);
     }
 
-    public void modificar(Long id, String nombre, String etapa) {
+    public Grupo modificar(Long id, String nombre, String etapa) {
 
         Grupo grupo = buscarPorId(id);
 
-        if (grupo == null) {
-            throw new IllegalArgumentException("Grupo no encontrado");
-        }
+        nombre = nombre.strip();
 
-        if (!grupo.getNombre().equalsIgnoreCase(nombre)
-                && grupoRepository.existsByNombre(nombre)) {
+        // La BD compara sin distinguir mayúsculas ni tildes: si el que ya
+        // tiene ese nombre es este mismo grupo, no es un repetido.
+        boolean loTieneOtro = grupoRepository.findByNombre(nombre)
+                .filter(otro -> !otro.getId().equals(grupo.getId()))
+                .isPresent();
 
+        if (loTieneOtro) {
             throw new IllegalArgumentException("El grupo ya existe");
         }
 
         grupo.setNombre(nombre);
-        grupo.setEtapa(etapa);
+        grupo.setEtapa(etapa.strip());
 
-        grupoRepository.save(grupo);
+        return grupoRepository.save(grupo);
     }
 
     public void activar(Long id) {
-
-        Grupo grupo = buscarPorId(id);
-
-        if (grupo != null) {
-            grupo.setActivo(true);
-            grupoRepository.save(grupo);
-        }
+        cambiarEstado(id, true);
     }
 
     public void desactivar(Long id) {
+        cambiarEstado(id, false);
+    }
+
+    private void cambiarEstado(Long id, boolean activo) {
 
         Grupo grupo = buscarPorId(id);
 
-        if (grupo != null) {
-            grupo.setActivo(false);
-            grupoRepository.save(grupo);
-        }
+        grupo.setActivo(activo);
+        grupoRepository.save(grupo);
     }
 }

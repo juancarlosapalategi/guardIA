@@ -1,6 +1,7 @@
 package com.guardia.backend.service;
 
 import com.guardia.backend.entity.Horario;
+import com.guardia.backend.exception.NoEncontradoException;
 import com.guardia.backend.repository.HorarioRepository;
 import org.springframework.stereotype.Service;
 
@@ -11,9 +12,16 @@ import java.util.List;
 public class HorarioService {
 
     private final HorarioRepository horarioRepository;
+    private final ProfesorService profesorService;
+    private final GrupoService grupoService;
 
-    public HorarioService(HorarioRepository horarioRepository) {
+    public HorarioService(HorarioRepository horarioRepository,
+                          ProfesorService profesorService,
+                          GrupoService grupoService) {
+
         this.horarioRepository = horarioRepository;
+        this.profesorService = profesorService;
+        this.grupoService = grupoService;
     }
 
     public List<Horario> listar() {
@@ -21,8 +29,10 @@ public class HorarioService {
                 .findAllByOrderByDiaSemanaAscHoraInicioAsc();
     }
 
+    // Si no existe, NoEncontradoException (404)
     public Horario buscarPorId(Long id) {
-        return horarioRepository.findById(id).orElse(null);
+        return horarioRepository.findById(id)
+                .orElseThrow(() -> new NoEncontradoException("Horario no encontrado"));
     }
 
     public List<Horario> listarPorProfesor(Long profesorId) {
@@ -42,11 +52,42 @@ public class HorarioService {
                 .findByProfesorIdAndDiaSemana(profesorId, diaSemana);
     }
 
-    public Horario guardar(Horario horario) {
+    // Profesor o grupo inexistentes → NoEncontradoException (404)
+    public Horario crear(Long profesorId, Long grupoId, int diaSemana,
+                         LocalTime horaInicio, LocalTime horaFin,
+                         String materia) {
 
-        if (horario.getProfesor() == null || horario.getGrupo() == null) {
-            throw new IllegalArgumentException("Selecciona un profesor y un grupo");
-        }
+        return guardar(rellenar(new Horario(), profesorId, grupoId,
+                diaSemana, horaInicio, horaFin, materia));
+    }
+
+    // Horario, profesor o grupo inexistentes → NoEncontradoException (404)
+    public Horario modificar(Long id, Long profesorId, Long grupoId,
+                             int diaSemana, LocalTime horaInicio,
+                             LocalTime horaFin, String materia) {
+
+        Horario horario = buscarPorId(id);
+
+        return guardar(rellenar(horario, profesorId, grupoId,
+                diaSemana, horaInicio, horaFin, materia));
+    }
+
+    // Busca el profesor y el grupo y monta la entidad; aún no la valida ni la guarda
+    private Horario rellenar(Horario horario, Long profesorId, Long grupoId,
+                             int diaSemana, LocalTime horaInicio,
+                             LocalTime horaFin, String materia) {
+
+        horario.setProfesor(profesorService.buscarPorId(profesorId));
+        horario.setGrupo(grupoService.buscarPorId(grupoId));
+        horario.setDiaSemana(diaSemana);
+        horario.setHoraInicio(horaInicio);
+        horario.setHoraFin(horaFin);
+        horario.setMateria(materia.strip());
+
+        return horario;
+    }
+
+    private Horario guardar(Horario horario) {
 
         if (horario.getDiaSemana() < 1 || horario.getDiaSemana() > 5) {
             throw new IllegalArgumentException("El día no es válido");
@@ -72,8 +113,10 @@ public class HorarioService {
         return horarioRepository.save(horario);
     }
 
+    // Si no existe, NoEncontradoException (404). Las coberturas ya generadas
+    // guardan su propia copia de grupo, horas y materia, así que no se tocan.
     public void eliminar(Long id) {
-        horarioRepository.deleteById(id);
+        horarioRepository.delete(buscarPorId(id));
     }
 
     private boolean profesorOcupado(Horario horario) {

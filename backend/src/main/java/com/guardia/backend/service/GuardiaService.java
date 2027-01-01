@@ -364,6 +364,27 @@ public class GuardiaService {
         }
     }
 
+    /**
+     * Desactiva un profesor y cancela sus guardias ASIGNADA desde una fecha
+     * (la de hoy): sus coberturas vuelven a PENDIENTE para que jefatura las
+     * reasigne. Todo en la misma transacción. Vive aquí y no en
+     * ProfesorService porque GuardiaService ya depende de ProfesorService.
+     */
+    @Transactional
+    public void desactivarProfesor(Long profesorId, LocalDate desde) {
+
+        profesorService.desactivar(profesorId);
+
+        List<Guardia> guardias =
+                guardiaRepository
+                        .findByProfesorIdAndEstadoAndCoberturaAusenciaFechaGreaterThanEqual(
+                                profesorId, "ASIGNADA", desde);
+
+        for (Guardia guardia : guardias) {
+            marcarCancelada(guardia);
+        }
+    }
+
     private void marcarCancelada(Guardia guardia) {
 
         guardia.setEstado("CANCELADA");
@@ -378,14 +399,7 @@ public class GuardiaService {
     }
 
     private Profesor buscarProfesor(Long profesorId) {
-
-        Profesor profesor = profesorService.buscarPorId(profesorId);
-
-        if (profesor == null) {
-            throw new NoEncontradoException(
-                    "Profesor no encontrado");
-        }
-
-        return profesor;
+        // 404 si no existe
+        return profesorService.buscarPorId(profesorId);
     }
 }

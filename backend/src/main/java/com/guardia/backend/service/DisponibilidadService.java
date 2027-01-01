@@ -1,6 +1,7 @@
 package com.guardia.backend.service;
 
 import com.guardia.backend.entity.Disponibilidad;
+import com.guardia.backend.exception.NoEncontradoException;
 import com.guardia.backend.repository.DisponibilidadRepository;
 import org.springframework.stereotype.Service;
 
@@ -12,13 +13,16 @@ public class DisponibilidadService {
 
     private final DisponibilidadRepository disponibilidadRepository;
     private final HorarioService horarioService;
+    private final ProfesorService profesorService;
 
     public DisponibilidadService(
             DisponibilidadRepository disponibilidadRepository,
-            HorarioService horarioService) {
+            HorarioService horarioService,
+            ProfesorService profesorService) {
 
         this.disponibilidadRepository = disponibilidadRepository;
         this.horarioService = horarioService;
+        this.profesorService = profesorService;
     }
 
     public List<Disponibilidad> listar() {
@@ -27,8 +31,10 @@ public class DisponibilidadService {
                 .findAllByOrderByDiaSemanaAscHoraInicioAsc();
     }
 
+    // Si no existe, NoEncontradoException (404)
     public Disponibilidad buscarPorId(Long id) {
-        return disponibilidadRepository.findById(id).orElse(null);
+        return disponibilidadRepository.findById(id)
+                .orElseThrow(() -> new NoEncontradoException("Disponibilidad no encontrada"));
     }
 
     public List<Disponibilidad> listarPorProfesor(Long profesorId) {
@@ -41,11 +47,42 @@ public class DisponibilidadService {
         return disponibilidadRepository.findByDiaSemana(diaSemana);
     }
 
-    public Disponibilidad guardar(Disponibilidad disponibilidad) {
+    // Profesor inexistente → NoEncontradoException (404)
+    public Disponibilidad crear(Long profesorId, int diaSemana,
+                                LocalTime horaInicio, LocalTime horaFin,
+                                String tipo) {
 
-        if (disponibilidad.getProfesor() == null) {
-            throw new IllegalArgumentException("Selecciona un profesor");
-        }
+        return guardar(rellenar(new Disponibilidad(), profesorId, diaSemana,
+                horaInicio, horaFin, tipo));
+    }
+
+    // Disponibilidad o profesor inexistentes → NoEncontradoException (404)
+    public Disponibilidad modificar(Long id, Long profesorId, int diaSemana,
+                                    LocalTime horaInicio, LocalTime horaFin,
+                                    String tipo) {
+
+        Disponibilidad disponibilidad = buscarPorId(id);
+
+        return guardar(rellenar(disponibilidad, profesorId, diaSemana,
+                horaInicio, horaFin, tipo));
+    }
+
+    // Busca el profesor y monta la entidad; aún no la valida ni la guarda
+    private Disponibilidad rellenar(Disponibilidad disponibilidad,
+                                    Long profesorId, int diaSemana,
+                                    LocalTime horaInicio, LocalTime horaFin,
+                                    String tipo) {
+
+        disponibilidad.setProfesor(profesorService.buscarPorId(profesorId));
+        disponibilidad.setDiaSemana(diaSemana);
+        disponibilidad.setHoraInicio(horaInicio);
+        disponibilidad.setHoraFin(horaFin);
+        disponibilidad.setTipo(tipo.strip());
+
+        return disponibilidad;
+    }
+
+    private Disponibilidad guardar(Disponibilidad disponibilidad) {
 
         if (disponibilidad.getDiaSemana() < 1
                 || disponibilidad.getDiaSemana() > 5) {
@@ -86,8 +123,9 @@ public class DisponibilidadService {
         return disponibilidadRepository.save(disponibilidad);
     }
 
+    // Si no existe, NoEncontradoException (404)
     public void eliminar(Long id) {
-        disponibilidadRepository.deleteById(id);
+        disponibilidadRepository.delete(buscarPorId(id));
     }
 
     public boolean estaDisponible(Long profesorId, int diaSemana,

@@ -82,12 +82,8 @@ public class AusenciaService {
                     "Selecciona un profesor");
         }
 
+        // 404 si no existe
         Profesor profesor = profesorService.buscarPorId(profesorId);
-
-        if (profesor == null) {
-            throw new NoEncontradoException(
-                    "Profesor no encontrado");
-        }
 
         if (!profesor.getUsuario().isActivo()) {
             throw new IllegalArgumentException(
