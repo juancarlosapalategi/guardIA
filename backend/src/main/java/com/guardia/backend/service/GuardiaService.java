@@ -14,12 +14,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.text.Collator;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 
@@ -181,6 +183,38 @@ public class GuardiaService {
 
         candidatos.sort(Comparator.comparing(
                 profesor -> guardias.getOrDefault(profesor.getId(), 0L)));
+    }
+
+    /**
+     * Guardias ASIGNADA de cada profesor, también los desactivados y los que
+     * tienen 0, de más a menos y a igual número por apellidos y nombre.
+     *
+     * @param desde primer día (incluido); null = desde siempre
+     * @param hasta último día (incluido); null = sin límite
+     */
+    public List<ConteoGuardias> estadisticas(LocalDate desde, LocalDate hasta) {
+
+        if (desde != null && hasta != null && desde.isAfter(hasta)) {
+            throw new IllegalArgumentException(
+                    "La fecha de inicio no puede ser posterior a la de fin");
+        }
+
+        List<ConteoGuardias> conteos = new ArrayList<>(
+                guardiaRepository.contarAsignadasPorProfesor(
+                        desde != null ? desde : PRIMER_DIA,
+                        hasta != null ? hasta : ULTIMO_DIA));
+
+        // Alfabético en español: «Álvarez» va con la A, no detrás de la Z
+        Collator alfabeto = Collator.getInstance(Locale.forLanguageTag("es"));
+
+        conteos.sort(Comparator
+                .comparingLong(ConteoGuardias::guardias).reversed()
+                .thenComparing(c -> c.profesor().getUsuario().getApellidos(),
+                        alfabeto)
+                .thenComparing(c -> c.profesor().getUsuario().getNombre(),
+                        alfabeto));
+
+        return conteos;
     }
 
     public boolean puedeRealizarGuardia(

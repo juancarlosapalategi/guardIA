@@ -1223,6 +1223,23 @@
                   "    });",
                   "});",
                   "",
+                  "// B6.a: de menos a más guardias (lo que dicen las estadísticas)",
+                  "const candidatos = pm.response.json();",
+                  "const auth = 'Basic ' + CryptoJS.enc.Base64.stringify(CryptoJS.enc.Utf8.parse(",
+                  "    pm.variables.get('adminEmail') + ':' + pm.variables.get('adminPassword')));",
+                  "pm.sendRequest({",
+                  "    url: pm.variables.get('baseUrl') + '/api/admin/estadisticas/guardias',",
+                  "    header: { Authorization: auth }",
+                  "}, (err, res) => {",
+                  "    pm.test('los candidatos salen de menos a más guardias', function () {",
+                  "        pm.expect(err).to.be.null;",
+                  "        const guardias = {};",
+                  "        res.json().forEach(f => guardias[f.profesor.id] = f.guardias);",
+                  "        const cuentas = candidatos.map(p => guardias[p.id]);",
+                  "        cuentas.forEach((n, i) => { if (i > 0) pm.expect(n).to.be.at.least(cuentas[i - 1]); });",
+                  "    });",
+                  "});",
+                  "",
                   "// «asignar guardia» se la da al primer candidato",
                   "if (pm.response.code === 200 && pm.response.json().length > 0) {",
                   "    pm.collectionVariables.set('jefaturaSustitutoId', pm.response.json()[0].id);",
@@ -2384,6 +2401,264 @@
                   "    pm.expect(candidatos).to.be.an('array').that.is.not.empty;",
                   "    const ausente = Number(pm.collectionVariables.get('jefaturaSustitutoId'));",
                   "    candidatos.forEach(p => pm.expect(p.id).to.not.eql(ausente));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "estadísticas de guardias",
+          "description": "Sin fechas cuenta todas las guardias ASIGNADA. Salen también los profesores desactivados y los que tienen 0.",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/estadisticas/guardias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: todos los profesores, de más a menos guardias, sin contraseñas', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const filas = pm.response.json();",
+                  "    pm.expect(filas).to.be.an('array').that.is.not.empty;",
+                  "    filas.forEach((f, i) => {",
+                  "        pm.expect(f.guardias).to.be.a('number').that.is.at.least(0);",
+                  "        pm.expect(f.profesor).to.have.all.keys('id', 'nombre', 'apellidos', 'email', 'activo');",
+                  "        if (i > 0) pm.expect(f.guardias).to.be.at.most(filas[i - 1].guardias);",
+                  "    });",
+                  "    const ids = filas.map(f => f.profesor.id);",
+                  "    pm.expect(new Set(ids).size).to.eql(ids.length);",
+                  "});",
+                  "",
+                  "pm.test('la sustituta de los datos de prueba tiene al menos una guardia', function () {",
+                  "    const suya = pm.response.json().find(f => f.profesor.email === pm.variables.get('sustitutaEmail'));",
+                  "    pm.expect(suya).to.not.be.undefined;",
+                  "    pm.expect(suya.guardias).to.be.at.least(1);",
+                  "});",
+                  "",
+                  "// Los demás piden «salen todos» y comparan con este total",
+                  "if (pm.response.code === 200) {",
+                  "    pm.collectionVariables.set('estadisticasTotal', pm.response.json().length);",
+                  "    pm.collectionVariables.set('estadisticasSustituta',",
+                  "        pm.response.json().find(f => f.profesor.email === pm.variables.get('sustitutaEmail')).guardias);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "estadísticas de un solo día con guardias",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/estadisticas/guardias?desde={{guardiaFecha}}&hasta={{guardiaFecha}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: los dos extremos entran y la sustituta cuenta su guardia de ese día', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const filas = pm.response.json();",
+                  "    pm.expect(filas).to.have.lengthOf(Number(pm.collectionVariables.get('estadisticasTotal')));",
+                  "    const suya = filas.find(f => f.profesor.email === pm.variables.get('sustitutaEmail'));",
+                  "    pm.expect(suya.guardias).to.be.within(1, Number(pm.collectionVariables.get('estadisticasSustituta')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "estadísticas de un rango sin guardias",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/estadisticas/guardias?desde=2099-01-01&hasta=2099-12-31"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: salen todos los profesores y ninguno tiene guardias en ese rango', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const filas = pm.response.json();",
+                  "    pm.expect(filas).to.have.lengthOf(Number(pm.collectionVariables.get('estadisticasTotal')));",
+                  "    filas.forEach(f => pm.expect(f.guardias).to.eql(0));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "estadísticas solo con desde",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/estadisticas/guardias?desde=2099-01-01"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: salen todos los profesores y ninguno tiene guardias en ese rango', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const filas = pm.response.json();",
+                  "    pm.expect(filas).to.have.lengthOf(Number(pm.collectionVariables.get('estadisticasTotal')));",
+                  "    filas.forEach(f => pm.expect(f.guardias).to.eql(0));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "estadísticas solo con hasta",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/estadisticas/guardias?hasta=1999-12-31"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: salen todos los profesores y ninguno tiene guardias en ese rango', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const filas = pm.response.json();",
+                  "    pm.expect(filas).to.have.lengthOf(Number(pm.collectionVariables.get('estadisticasTotal')));",
+                  "    filas.forEach(f => pm.expect(f.guardias).to.eql(0));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "estadísticas con desde y hasta vacíos",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/estadisticas/guardias?desde=&hasta="
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: vacío es como no poner nada', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json()).to.have.lengthOf(Number(pm.collectionVariables.get('estadisticasTotal')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "estadísticas con desde posterior a hasta",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/estadisticas/guardias?desde=2027-02-01&hasta=2027-01-01"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: la fecha de inicio no puede ser posterior a la de fin', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('La fecha de inicio no puede ser posterior a la de fin');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "estadísticas con una fecha mal escrita",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/estadisticas/guardias?desde=ayer"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400: datos con formato incorrecto', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Datos con formato incorrecto');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "estadísticas como profesor",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{profesorEmail}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{profesorPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/estadisticas/guardias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403: un profesor no entra en la zona jefatura', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "estadísticas sin credenciales",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/estadisticas/guardias"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401: sin credenciales', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "    pm.expect(pm.response.json().mensaje).to.eql('Usuario o contraseña incorrectos');",
                   "});"
                 ]
               }

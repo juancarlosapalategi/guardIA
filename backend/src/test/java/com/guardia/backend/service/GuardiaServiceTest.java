@@ -31,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
@@ -286,6 +287,13 @@ class GuardiaServiceTest {
 
     // B6.a: los candidatos salen de menos a más guardias, con los empates al azar
 
+    private Profesor profesorConNombre(Long id, String apellidos, String nombre) {
+        Profesor profesor = profesor(id, true);
+        profesor.getUsuario().setApellidos(apellidos);
+        profesor.getUsuario().setNombre(nombre);
+        return profesor;
+    }
+
     private List<Long> idsDeCandidatos() {
         cobertura.setEstado("PENDIENTE");
         when(coberturaRepository.findById(7L)).thenReturn(Optional.of(cobertura));
@@ -345,5 +353,72 @@ class GuardiaServiceTest {
                 .thenReturn(List.of(new ConteoGuardias(con, 2)));
 
         assertEquals(List.of(2L, 3L), idsDeCandidatos());
+    }
+
+    // B6.c: estadísticas
+
+    @Test
+    void lasEstadisticasSalenDeMasAMenosYALaParPorApellidosYNombre() {
+        Profesor ruiz = profesorConNombre(2L, "Ruiz", "Ana");
+        Profesor perez = profesorConNombre(3L, "Pérez", "Luis");
+        Profesor perezB = profesorConNombre(4L, "pérez", "Ana");
+        Profesor cero = profesorConNombre(5L, "Abad", "Eva");
+        Profesor top = profesorConNombre(6L, "Zamora", "Iker");
+
+        when(guardiaRepository.contarAsignadasPorProfesor(any(), any()))
+                .thenReturn(List.of(
+                        new ConteoGuardias(ruiz, 2),
+                        new ConteoGuardias(perez, 2),
+                        new ConteoGuardias(perezB, 2),
+                        new ConteoGuardias(cero, 0),
+                        new ConteoGuardias(top, 5)));
+
+        List<Long> ids = guardiaService.estadisticas(null, null).stream()
+                .map(c -> c.profesor().getId()).toList();
+
+        assertEquals(List.of(6L, 4L, 3L, 2L, 5L), ids);
+    }
+
+    @Test
+    void sinFechasLasEstadisticasCuentanTodoYConFechasSoloElRango() {
+        LocalDate desde = LocalDate.of(2027, 1, 1);
+        LocalDate hasta = LocalDate.of(2027, 1, 31);
+
+        guardiaService.estadisticas(desde, hasta);
+
+        verify(guardiaRepository).contarAsignadasPorProfesor(desde, hasta);
+    }
+
+    @Test
+    void conSoloUnExtremoElOtroQuedaAbierto() {
+        LocalDate desde = LocalDate.of(2027, 1, 1);
+
+        guardiaService.estadisticas(desde, null);
+        guardiaService.estadisticas(null, desde);
+
+        verify(guardiaRepository).contarAsignadasPorProfesor(eq(desde),
+                eq(LocalDate.of(9999, 12, 31)));
+        verify(guardiaRepository).contarAsignadasPorProfesor(
+                eq(LocalDate.of(1000, 1, 1)), eq(desde));
+    }
+
+    @Test
+    void desdePosteriorAHastaDa400() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> guardiaService.estadisticas(
+                        LocalDate.of(2027, 2, 1), LocalDate.of(2027, 1, 1)));
+
+        assertEquals("La fecha de inicio no puede ser posterior a la de fin",
+                e.getMessage());
+        verify(guardiaRepository, never()).contarAsignadasPorProfesor(any(), any());
+    }
+
+    @Test
+    void desdeIgualAHastaEsUnSoloDia() {
+        LocalDate dia = LocalDate.of(2027, 1, 4);
+
+        guardiaService.estadisticas(dia, dia);
+
+        verify(guardiaRepository).contarAsignadasPorProfesor(dia, dia);
     }
 }

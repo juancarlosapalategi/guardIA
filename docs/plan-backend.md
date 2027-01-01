@@ -138,9 +138,9 @@ Cuatro controladores con el mismo esquema: `ProfesorController`, `GrupoControlle
 
 | | Qué | Cómo | Toca la BD |
 |---|---|---|---|
-| a | Ordenar candidatos | Contar las guardias `ASIGNADA` de cada candidato (`countByProfesorIdAndEstado`), barajar la lista (`Collections.shuffle`) y ordenarla de menos a más guardias. Al barajar antes de ordenar, los empates quedan al azar | No |
+| a | Ordenar candidatos | Contar las guardias `ASIGNADA` de cada candidato (una sola consulta agrupada, `GuardiaRepository.contarAsignadasPorProfesor`, la misma de (c)), barajar la lista (`Collections.shuffle`) y ordenarla de menos a más guardias. Al barajar antes de ordenar, los empates quedan al azar. El `Random` se puede cambiar en los tests. Hecho | No |
 | b | Asignación automática | Al aceptar una ausencia, asignar cada cobertura al primer candidato de (a). Si no hay candidatos, la cobertura queda pendiente. Jefatura puede cambiarla igual que ahora | No |
-| c | Estadísticas | `GET /api/admin/estadisticas/guardias?desde=&hasta=` → `[{profesor, guardias}]` con una consulta `@Query` agrupada | No |
+| c | Estadísticas | `GET /api/admin/estadisticas/guardias?desde=&hasta=` → `[{profesor, guardias}]`. La consulta cuenta en una subconsulta por profesor (con un `LEFT JOIN` y el filtro de fechas en el `WHERE` desaparecerían los que tienen 0). Salen todos los profesores, de más a menos guardias y a igual número por apellidos y nombre; `desde` posterior a `hasta` → 400. Hecho | No |
 | d | JWT | `POST /api/auth/login` devuelve un token; filtro que lo valida. Sustituye a Basic | No |
 | e | Notificaciones push | Tabla nueva `dispositivos (profesor_id, token_fcm)`, endpoint para registrar el token, envío con Firebase Admin SDK al asignar una guardia. Requiere coordinar con la app | Sí |
 | f | Despliegue | `Dockerfile` del backend y añadirlo al `docker-compose.yml` | No |
