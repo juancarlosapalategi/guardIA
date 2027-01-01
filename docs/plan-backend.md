@@ -143,7 +143,7 @@ Cuatro controladores con el mismo esquema: `ProfesorController`, `GrupoControlle
 | c | Estadísticas | `GET /api/admin/estadisticas/guardias?desde=&hasta=` → `[{profesor, guardias}]`. La consulta cuenta en una subconsulta por profesor (con un `LEFT JOIN` y el filtro de fechas en el `WHERE` desaparecerían los que tienen 0). Salen todos los profesores, de más a menos guardias y a igual número por apellidos y nombre; `desde` posterior a `hasta` → 400. Hecho | No |
 | d | JWT | `POST /api/auth/login` devuelve un token; filtro que lo valida. Sustituye a Basic | No |
 | e | Notificaciones push | Tabla nueva `dispositivos (profesor_id, token_fcm)`, endpoint para registrar el token, envío con Firebase Admin SDK al asignar una guardia. Requiere coordinar con la app | Sí |
-| f | Despliegue | `Dockerfile` del backend y añadirlo al `docker-compose.yml` | No |
+| f | Despliegue | `Dockerfile` del backend en dos etapas (compilar con Maven sobre el JDK; ejecutar el `.jar` sobre el JRE) y servicio `backend` en el `docker-compose.yml`, que arranca cuando la BD está lista y se conecta a ella por el nombre del servicio (`SPRING_DATASOURCE_URL`, sin tocar `application.properties`). Solo para desarrollo y demo: contraseñas a la vista, sin HTTPS ni servidor en internet. Hecho | No |
 
 (a), (b) y (c) son los que más acercan el proyecto a lo que prometía la memoria.
 

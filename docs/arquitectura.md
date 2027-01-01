@@ -365,7 +365,7 @@ Los diseños de referencia están en el Figma del equipo (enlace en la memoria).
 ```
 guardIA/
 ├── README.md               cómo arrancar cada parte
-├── docker-compose.yml      MariaDB para desarrollo con los scripts de database/
+├── docker-compose.yml      MariaDB (con los scripts de database/) y el backend, para desarrollo y demo
 ├── docs/
 │   ├── arquitectura.md     este documento (compartido backend / app)
 │   ├── plan-backend.md     cómo se construye el backend, por fases
@@ -376,7 +376,7 @@ guardIA/
 │   ├── 01_estructura.sql
 │   ├── 02_datos_iniciales.sql
 │   └── 03_datos_prueba.sql profesores, horarios, disponibilidades y ausencias de ejemplo
-├── backend/                Spring Boot (Maven), solo API REST
+├── backend/                Spring Boot (Maven), solo API REST; Dockerfile para ejecutarlo en Docker
 └── android/                (por crear) proyecto Android Studio
 ```
 
@@ -462,3 +462,4 @@ Decisiones de arquitectura:
 | 2026-12-16 | Reparto actualizado (sustituye al anterior): backend y BD → Aitor y Juan Carlos; app Android → Sofía Fernández. |
 | 2027-01-01 | Todos los errores de la API responden `{"mensaje": "..."}`, también 401, 403, 404 de ruta, 405, 415 y 500; las peticiones simultáneas que chocan dan 409 (§4.4). |
 | 2027-01-01 | La asignación automática (B6.b) solo se hace si jefatura la pide al aceptar una ausencia (`?asignar=true`). Sin el parámetro, `aceptar` sigue como antes y las coberturas quedan pendientes; la app puede añadir la opción cuando quiera. |
+| 2027-01-01 | El backend también se ejecuta en Docker (B6.f): `docker compose up -d --wait` levanta la BD y el backend, sin instalar Java; `docker compose up -d --wait db`, solo la BD, para desarrollar con `mvnw`. Contraseña del administrador fija en el compose (`admin123`), solo para desarrollo, como las de la BD. La API no cambia. |

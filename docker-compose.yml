@@ -1,8 +1,10 @@
-# MariaDB para DESARROLLO. Las contraseñas están a la vista: no usar en producción.
+# Base de datos y backend para DESARROLLO. Las contraseñas están a la vista: no usar en producción.
 #
-#   docker compose up -d --wait    levanta la base de datos y espera a que esté lista
-#   docker compose down            la para (los datos se conservan)
-#   docker compose down -v         la para y BORRA los datos
+#   docker compose up -d --wait           levanta la BD y el backend y espera a que estén listos
+#   docker compose up -d --wait db        solo la BD (para arrancar el backend con mvnw o desde el IDE)
+#   docker compose up -d --wait --build   reconstruye el backend tras cambiar su código
+#   docker compose down                   lo para (los datos se conservan)
+#   docker compose down -v                lo para y BORRA los datos
 #
 # Los scripts de database/ se ejecutan en orden alfabético solo la primera vez,
 # cuando el volumen está vacío. Si cambian, hay que borrar los datos y volver a levantarla.
@@ -22,6 +24,28 @@ services:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 5s
       timeout: 5s
+      retries: 20
+
+  backend:
+    build: ./backend   # imagen a partir de backend/Dockerfile
+    environment:
+      # Dentro de Docker la BD no está en localhost, sino en el servicio "db".
+      # Sustituye a spring.datasource.url de application.properties.
+      SPRING_DATASOURCE_URL: jdbc:mariadb://db:3306/guardia_java
+      GUARDIA_DB_PASSWORD: guardia_dev        # la de database/00_usuario.sql
+      GUARDIA_ADMIN_PASSWORD: admin123        # solo se usa si aún no existe admin@guardia.local
+      TZ: Europe/Madrid
+    ports:
+      - "8080:8080"   # abierto a la red, como con mvnw: el emulador (10.0.2.2) y un móvil en la misma red
+    depends_on:
+      db:
+        condition: service_healthy   # no arranca hasta que la BD está lista
+    healthcheck:
+      # Listo cuando el puerto 8080 acepta conexiones (Spring ya ha arrancado)
+      test: ["CMD", "bash", "-c", "</dev/tcp/localhost/8080"]
+      interval: 5s
+      timeout: 3s
+      start_period: 20s
       retries: 20
 
 volumes:
